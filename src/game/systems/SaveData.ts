@@ -2,7 +2,32 @@ import type { Checkpoint } from '../types';
 import type { GearSlot } from '../data/gear';
 
 const KEY = 'goat-mountain-save-v1';
-const VERSION = 2;
+const VERSION = 3;
+
+/**
+ * v2 stored gear slots as `feet` / `back`; v3 renamed them to `hooves` / `body`
+ * to match the in-game HEAD / BODY / HOOVES loadout. Item ids follow the slot,
+ * e.g. `clover-feet` -> `clover-hooves`.
+ */
+const LEGACY_SLOT: Record<string, GearSlot> = { feet: 'hooves', back: 'body' };
+
+function migrateSlotId(id: string): string {
+  return id.replace(/-(feet|back)$/, (_m, slot: string) => `-${LEGACY_SLOT[slot] ?? slot}`);
+}
+
+function migrateEquipped(
+  raw: Record<string, string | null> | undefined
+): Record<GearSlot, string | null> {
+  const out = emptyEquipped();
+  if (!raw) return out;
+  for (const [slot, id] of Object.entries(raw)) {
+    const next = (LEGACY_SLOT[slot] ?? slot) as GearSlot;
+    if (next === 'head' || next === 'body' || next === 'hooves') {
+      out[next] = id ? migrateSlotId(id) : null;
+    }
+  }
+  return out;
+}
 
 export interface SaveState {
   version: number;
@@ -29,11 +54,11 @@ const DEFAULTS: SaveState = {
   goatId: 'bramble',
   rescued: [],
   ownedGear: [],
-  equipped: { head: null, feet: null, back: null },
+  equipped: { head: null, body: null, hooves: null },
 };
 
 function emptyEquipped(): Record<GearSlot, string | null> {
-  return { head: null, feet: null, back: null };
+  return { head: null, body: null, hooves: null };
 }
 
 export const SaveData = {
@@ -54,13 +79,13 @@ export const SaveData = {
         sound: parsed.sound !== false,
         goatId: parsed.goatId || 'bramble',
         rescued: Array.isArray(parsed.rescued) ? parsed.rescued : [],
-        ownedGear: v >= 2 && Array.isArray(parsed.ownedGear) ? parsed.ownedGear : [],
-        equipped: {
-          head: null,
-          feet: null,
-          back: null,
-          ...(v >= 2 && parsed.equipped ? parsed.equipped : {}),
-        },
+        ownedGear:
+          v >= 2 && Array.isArray(parsed.ownedGear)
+            ? parsed.ownedGear.map(migrateSlotId)
+            : [],
+        equipped: migrateEquipped(
+          parsed.equipped as Record<string, string | null> | undefined
+        ),
       };
 
       if (v < VERSION) SaveData.write(state);

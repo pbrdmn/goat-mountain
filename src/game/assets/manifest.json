@@ -8,6 +8,167 @@
       "scale": 2
     },
     {
+      "key": "gear-scarf",
+      "path": "/art/gear/scarf.png",
+      "w": 50,
+      "h": 36,
+      "scale": 2
+    },
+    {
+      "key": "gear-hat",
+      "path": "/art/gear/hat.png",
+      "w": 36,
+      "h": 26,
+      "scale": 2
+    },
+    {
+      "key": "gear-cape",
+      "path": "/art/gear/cape.png",
+      "w": 48,
+      "h": 64,
+      "scale": 2
+    },
+    {
+      "key": "gear-boot",
+      "path": "/art/gear/boot.png",
+      "w": 18,
+      "h": 16,
+      "scale": 2
+    },
+    {
+      "key": "gear-hat-clover",
+      "path": "/art/gear/hat-clover.png",
+      "w": 40,
+      "h": 30,
+      "scale": 2
+    },
+    {
+      "key": "gear-hat-timber",
+      "path": "/art/gear/hat-timber.png",
+      "w": 42,
+      "h": 34,
+      "scale": 2
+    },
+    {
+      "key": "gear-hat-scree",
+      "path": "/art/gear/hat-scree.png",
+      "w": 44,
+      "h": 22,
+      "scale": 2
+    },
+    {
+      "key": "gear-hat-frost",
+      "path": "/art/gear/hat-frost.png",
+      "w": 44,
+      "h": 34,
+      "scale": 2
+    },
+    {
+      "key": "gear-hat-spire",
+      "path": "/art/gear/hat-spire.png",
+      "w": 44,
+      "h": 22,
+      "scale": 2
+    },
+    {
+      "key": "gear-hat-cloud",
+      "path": "/art/gear/hat-cloud.png",
+      "w": 42,
+      "h": 30,
+      "scale": 2
+    },
+    {
+      "key": "gear-body-clover",
+      "path": "/art/gear/body-clover.png",
+      "w": 52,
+      "h": 36,
+      "scale": 2
+    },
+    {
+      "key": "gear-body-timber",
+      "path": "/art/gear/body-timber.png",
+      "w": 52,
+      "h": 38,
+      "scale": 2
+    },
+    {
+      "key": "gear-body-scree",
+      "path": "/art/gear/body-scree.png",
+      "w": 54,
+      "h": 34,
+      "scale": 2
+    },
+    {
+      "key": "gear-body-frost",
+      "path": "/art/gear/body-frost.png",
+      "w": 54,
+      "h": 38,
+      "scale": 2
+    },
+    {
+      "key": "gear-body-spire",
+      "path": "/art/gear/body-spire.png",
+      "w": 44,
+      "h": 32,
+      "scale": 2
+    },
+    {
+      "key": "gear-body-cloud",
+      "path": "/art/gear/body-cloud.png",
+      "w": 54,
+      "h": 38,
+      "scale": 2
+    },
+    {
+      "key": "gear-hooves-clover",
+      "path": "/art/gear/hooves-clover.png",
+      "w": 20,
+      "h": 18,
+      "scale": 2
+    },
+    {
+      "key": "gear-hooves-timber",
+      "path": "/art/gear/hooves-timber.png",
+      "w": 20,
+      "h": 18,
+      "scale": 2
+    },
+    {
+      "key": "gear-hooves-scree",
+      "path": "/art/gear/hooves-scree.png",
+      "w": 20,
+      "h": 18,
+      "scale": 2
+    },
+    {
+      "key": "gear-hooves-frost",
+      "path": "/art/gear/hooves-frost.png",
+      "w": 28,
+      "h": 18,
+      "scale": 2
+    },
+    {
+      "key": "gear-hooves-spire",
+      "path": "/art/gear/hooves-spire.png",
+      "w": 20,
+      "h": 18,
+      "scale": 2
+    },
+    {
+      "key": "gear-hooves-cloud",
+      "path": "/art/gear/hooves-cloud.png",
+      "w": 22,
+      "h": 18,
+      "scale": 2
+    },
+    {
+      "key": "goat-bell",
+      "path": "/art/goats/bell.png",
+      "w": 14,
+      "h": 16,
+      "scale": 2
+    },
+    {
       "key": "goat-bramble-body",
       "path": "/art/goats/bramble-body.png",
       "w": 60,
@@ -260,41 +421,6 @@
       "scale": 2
     },
     {
-      "key": "gear-scarf",
-      "path": "/art/gear/scarf.png",
-      "w": 50,
-      "h": 36,
-      "scale": 2
-    },
-    {
-      "key": "gear-hat",
-      "path": "/art/gear/hat.png",
-      "w": 36,
-      "h": 26,
-      "scale": 2
-    },
-    {
-      "key": "gear-cape",
-      "path": "/art/gear/cape.png",
-      "w": 48,
-      "h": 64,
-      "scale": 2
-    },
-    {
-      "key": "gear-boot",
-      "path": "/art/gear/boot.png",
-      "w": 18,
-      "h": 16,
-      "scale": 2
-    },
-    {
-      "key": "goat-bell",
-      "path": "/art/goats/bell.png",
-      "w": 14,
-      "h": 16,
-      "scale": 2
-    },
-    {
       "key": "sky-meadow",
       "path": "/art/bg/sky-meadow.png",
       "w": 360,
@@ -314,20 +440,6 @@
       "w": 720,
       "h": 1400,
       "scale": 1
-    },
-    {
-      "key": "ledge-meadow",
-      "path": "/art/env/ledge-meadow.png",
-      "w": 160,
-      "h": 112,
-      "scale": 2
-    },
-    {
-      "key": "camp-flag-meadow",
-      "path": "/art/env/camp-flag-meadow.png",
-      "w": 72,
-      "h": 96,
-      "scale": 2
     },
     {
       "key": "sky-pine",
@@ -351,20 +463,6 @@
       "scale": 1
     },
     {
-      "key": "ledge-pine",
-      "path": "/art/env/ledge-pine.png",
-      "w": 160,
-      "h": 112,
-      "scale": 2
-    },
-    {
-      "key": "camp-flag-pine",
-      "path": "/art/env/camp-flag-pine.png",
-      "w": 72,
-      "h": 96,
-      "scale": 2
-    },
-    {
       "key": "sky-rock",
       "path": "/art/bg/sky-rock.png",
       "w": 360,
@@ -384,20 +482,6 @@
       "w": 720,
       "h": 1400,
       "scale": 1
-    },
-    {
-      "key": "ledge-rock",
-      "path": "/art/env/ledge-rock.png",
-      "w": 160,
-      "h": 112,
-      "scale": 2
-    },
-    {
-      "key": "camp-flag-rock",
-      "path": "/art/env/camp-flag-rock.png",
-      "w": 72,
-      "h": 96,
-      "scale": 2
     },
     {
       "key": "sky-snow",
@@ -421,20 +505,6 @@
       "scale": 1
     },
     {
-      "key": "ledge-snow",
-      "path": "/art/env/ledge-snow.png",
-      "w": 160,
-      "h": 112,
-      "scale": 2
-    },
-    {
-      "key": "camp-flag-snow",
-      "path": "/art/env/camp-flag-snow.png",
-      "w": 72,
-      "h": 96,
-      "scale": 2
-    },
-    {
       "key": "sky-needles",
       "path": "/art/bg/sky-needles.png",
       "w": 360,
@@ -456,20 +526,6 @@
       "scale": 1
     },
     {
-      "key": "ledge-needles",
-      "path": "/art/env/ledge-needles.png",
-      "w": 160,
-      "h": 112,
-      "scale": 2
-    },
-    {
-      "key": "camp-flag-needles",
-      "path": "/art/env/camp-flag-needles.png",
-      "w": 72,
-      "h": 96,
-      "scale": 2
-    },
-    {
       "key": "sky-crown",
       "path": "/art/bg/sky-crown.png",
       "w": 360,
@@ -489,20 +545,6 @@
       "w": 720,
       "h": 1400,
       "scale": 1
-    },
-    {
-      "key": "ledge-crown",
-      "path": "/art/env/ledge-crown.png",
-      "w": 160,
-      "h": 112,
-      "scale": 2
-    },
-    {
-      "key": "camp-flag-crown",
-      "path": "/art/env/camp-flag-crown.png",
-      "w": 72,
-      "h": 96,
-      "scale": 2
     },
     {
       "key": "bg-clouds",
@@ -538,6 +580,90 @@
       "w": 720,
       "h": 600,
       "scale": 1
+    },
+    {
+      "key": "ledge-meadow",
+      "path": "/art/env/ledge-meadow.png",
+      "w": 160,
+      "h": 112,
+      "scale": 2
+    },
+    {
+      "key": "camp-flag-meadow",
+      "path": "/art/env/camp-flag-meadow.png",
+      "w": 72,
+      "h": 96,
+      "scale": 2
+    },
+    {
+      "key": "ledge-pine",
+      "path": "/art/env/ledge-pine.png",
+      "w": 160,
+      "h": 112,
+      "scale": 2
+    },
+    {
+      "key": "camp-flag-pine",
+      "path": "/art/env/camp-flag-pine.png",
+      "w": 72,
+      "h": 96,
+      "scale": 2
+    },
+    {
+      "key": "ledge-rock",
+      "path": "/art/env/ledge-rock.png",
+      "w": 160,
+      "h": 112,
+      "scale": 2
+    },
+    {
+      "key": "camp-flag-rock",
+      "path": "/art/env/camp-flag-rock.png",
+      "w": 72,
+      "h": 96,
+      "scale": 2
+    },
+    {
+      "key": "ledge-snow",
+      "path": "/art/env/ledge-snow.png",
+      "w": 160,
+      "h": 112,
+      "scale": 2
+    },
+    {
+      "key": "camp-flag-snow",
+      "path": "/art/env/camp-flag-snow.png",
+      "w": 72,
+      "h": 96,
+      "scale": 2
+    },
+    {
+      "key": "ledge-needles",
+      "path": "/art/env/ledge-needles.png",
+      "w": 160,
+      "h": 112,
+      "scale": 2
+    },
+    {
+      "key": "camp-flag-needles",
+      "path": "/art/env/camp-flag-needles.png",
+      "w": 72,
+      "h": 96,
+      "scale": 2
+    },
+    {
+      "key": "ledge-crown",
+      "path": "/art/env/ledge-crown.png",
+      "w": 160,
+      "h": 112,
+      "scale": 2
+    },
+    {
+      "key": "camp-flag-crown",
+      "path": "/art/env/camp-flag-crown.png",
+      "w": 72,
+      "h": 96,
+      "scale": 2
     },
     {
       "key": "ledge-vines",
@@ -897,15 +1023,15 @@
       "scale": 2
     },
     {
-      "key": "gear-icon-feet",
-      "path": "/art/ui/gear-icon-feet.png",
+      "key": "gear-icon-hooves",
+      "path": "/art/ui/gear-icon-hooves.png",
       "w": 40,
       "h": 40,
       "scale": 2
     },
     {
-      "key": "gear-icon-back",
-      "path": "/art/ui/gear-icon-back.png",
+      "key": "gear-icon-body",
+      "path": "/art/ui/gear-icon-body.png",
       "w": 40,
       "h": 40,
       "scale": 2
@@ -973,10 +1099,10 @@
         "key": "goat-bramble-tail",
         "w": 28,
         "h": 20,
-        "originX": 0.86,
-        "originY": 0.48,
-        "socketX": -27.6,
-        "socketY": -3.68,
+        "originX": 0.72,
+        "originY": 0.5,
+        "socketX": -26.4,
+        "socketY": -4.6000000000000005,
         "scale": 1
       },
       "portraitKey": "goat-bramble-portrait",
@@ -989,36 +1115,36 @@
         "scarf": {
           "key": "gear-scarf",
           "w": 44,
-          "h": 30,
-          "socketX": 19.8,
-          "socketY": -10.12
+          "h": 26,
+          "socketX": 16.8,
+          "socketY": -13.799999999999999
         },
         "bell": {
           "key": "goat-bell",
           "w": 14,
           "h": 16,
-          "x": 23.8,
-          "y": -0.11999999999999922
+          "x": 28.8,
+          "y": -7.799999999999999
         },
         "hat": {
           "key": "gear-hat",
           "w": 36,
           "h": 26,
           "x": 17.02,
-          "y": -46.62
+          "y": -42.919999999999995
         },
         "cape": {
           "key": "gear-cape",
           "w": 48,
           "h": 64,
-          "socketX": -14.399999999999999,
-          "socketY": -17.48
+          "socketX": 1.2,
+          "socketY": -21.16
         },
         "boot": {
           "key": "gear-boot",
           "w": 18,
           "h": 16,
-          "y": 20.8
+          "y": 18.72
         }
       },
       "shadow": {
@@ -1088,10 +1214,10 @@
         "key": "goat-pip-tail",
         "w": 26,
         "h": 18,
-        "originX": 0.86,
-        "originY": 0.48,
-        "socketX": -24.84,
-        "socketY": -3.2,
+        "originX": 0.72,
+        "originY": 0.5,
+        "socketX": -23.76,
+        "socketY": -4,
         "scale": 1
       },
       "portraitKey": "goat-pip-portrait",
@@ -1104,36 +1230,36 @@
         "scarf": {
           "key": "gear-scarf",
           "w": 44,
-          "h": 30,
-          "socketX": 17.82,
-          "socketY": -8.8
+          "h": 26,
+          "socketX": 15.120000000000001,
+          "socketY": -12
         },
         "bell": {
           "key": "goat-bell",
           "w": 14,
           "h": 16,
-          "x": 21.82,
-          "y": 1.1999999999999993
+          "x": 27.12,
+          "y": -6
         },
         "hat": {
           "key": "gear-hat",
           "w": 36,
           "h": 26,
           "x": 16.1,
-          "y": -44.1
+          "y": -40.599999999999994
         },
         "cape": {
           "key": "gear-cape",
           "w": 48,
           "h": 64,
-          "socketX": -12.959999999999999,
-          "socketY": -15.2
+          "socketX": 1.08,
+          "socketY": -18.400000000000002
         },
         "boot": {
           "key": "gear-boot",
           "w": 18,
           "h": 16,
-          "y": 22.400000000000002
+          "y": 20.16
         }
       },
       "shadow": {
@@ -1203,10 +1329,10 @@
         "key": "goat-boulder-tail",
         "w": 30,
         "h": 22,
-        "originX": 0.86,
-        "originY": 0.48,
-        "socketX": -36.800000000000004,
-        "socketY": -4.64,
+        "originX": 0.72,
+        "originY": 0.5,
+        "socketX": -35.2,
+        "socketY": -5.800000000000001,
         "scale": 1
       },
       "portraitKey": "goat-boulder-portrait",
@@ -1219,36 +1345,36 @@
         "scarf": {
           "key": "gear-scarf",
           "w": 44,
-          "h": 30,
-          "socketX": 26.400000000000002,
-          "socketY": -12.76
+          "h": 26,
+          "socketX": 22.400000000000002,
+          "socketY": -17.4
         },
         "bell": {
           "key": "goat-bell",
           "w": 14,
           "h": 16,
-          "x": 30.400000000000002,
-          "y": -2.76
+          "x": 34.400000000000006,
+          "y": -11.399999999999999
         },
         "hat": {
           "key": "gear-hat",
           "w": 36,
           "h": 26,
           "x": 19.78,
-          "y": -54.18
+          "y": -49.879999999999995
         },
         "cape": {
           "key": "gear-cape",
           "w": 48,
           "h": 64,
-          "socketX": -19.2,
-          "socketY": -22.04
+          "socketX": 1.6,
+          "socketY": -26.68
         },
         "boot": {
           "key": "gear-boot",
           "w": 18,
           "h": 16,
-          "y": 19.200000000000003
+          "y": 17.28
         }
       },
       "shadow": {
@@ -1318,10 +1444,10 @@
         "key": "goat-nimbus-tail",
         "w": 34,
         "h": 26,
-        "originX": 0.86,
-        "originY": 0.48,
-        "socketX": -31.28,
-        "socketY": -4.16,
+        "originX": 0.72,
+        "originY": 0.5,
+        "socketX": -29.92,
+        "socketY": -5.2,
         "scale": 1
       },
       "portraitKey": "goat-nimbus-portrait",
@@ -1334,36 +1460,36 @@
         "scarf": {
           "key": "gear-scarf",
           "w": 44,
-          "h": 30,
-          "socketX": 22.44,
-          "socketY": -11.44
+          "h": 26,
+          "socketX": 19.040000000000003,
+          "socketY": -15.6
         },
         "bell": {
           "key": "goat-bell",
           "w": 14,
           "h": 16,
-          "x": 26.44,
-          "y": -1.4399999999999995
+          "x": 31.040000000000003,
+          "y": -9.6
         },
         "hat": {
           "key": "gear-hat",
           "w": 36,
           "h": 26,
           "x": 18.4,
-          "y": -50.4
+          "y": -46.4
         },
         "cape": {
           "key": "gear-cape",
           "w": 48,
           "h": 64,
-          "socketX": -16.32,
-          "socketY": -19.76
+          "socketX": 1.36,
+          "socketY": -23.92
         },
         "boot": {
           "key": "gear-boot",
           "w": 18,
           "h": 16,
-          "y": 20.8
+          "y": 18.72
         }
       },
       "shadow": {
@@ -1433,10 +1559,10 @@
         "key": "goat-zephyr-tail",
         "w": 30,
         "h": 20,
-        "originX": 0.86,
-        "originY": 0.48,
-        "socketX": -27.6,
-        "socketY": -3.52,
+        "originX": 0.72,
+        "originY": 0.5,
+        "socketX": -26.4,
+        "socketY": -4.4,
         "scale": 1
       },
       "portraitKey": "goat-zephyr-portrait",
@@ -1449,36 +1575,36 @@
         "scarf": {
           "key": "gear-scarf",
           "w": 44,
-          "h": 30,
-          "socketX": 19.8,
-          "socketY": -9.68
+          "h": 26,
+          "socketX": 16.8,
+          "socketY": -13.2
         },
         "bell": {
           "key": "goat-bell",
           "w": 14,
           "h": 16,
-          "x": 23.8,
-          "y": 0.3200000000000003
+          "x": 28.8,
+          "y": -7.199999999999999
         },
         "hat": {
           "key": "gear-hat",
           "w": 36,
           "h": 26,
           "x": 17.939999999999998,
-          "y": -49.14
+          "y": -45.239999999999995
         },
         "cape": {
           "key": "gear-cape",
           "w": 48,
           "h": 64,
-          "socketX": -14.399999999999999,
-          "socketY": -16.72
+          "socketX": 1.2,
+          "socketY": -20.240000000000002
         },
         "boot": {
           "key": "gear-boot",
           "w": 18,
           "h": 16,
-          "y": 22.400000000000002
+          "y": 20.16
         }
       },
       "shadow": {
@@ -1548,10 +1674,10 @@
         "key": "goat-ibex-tail",
         "w": 30,
         "h": 20,
-        "originX": 0.86,
-        "originY": 0.48,
-        "socketX": -30.360000000000003,
-        "socketY": -4.16,
+        "originX": 0.72,
+        "originY": 0.5,
+        "socketX": -29.04,
+        "socketY": -5.2,
         "scale": 1
       },
       "portraitKey": "goat-ibex-portrait",
@@ -1564,36 +1690,36 @@
         "scarf": {
           "key": "gear-scarf",
           "w": 44,
-          "h": 30,
-          "socketX": 21.78,
-          "socketY": -11.44
+          "h": 26,
+          "socketX": 18.48,
+          "socketY": -15.6
         },
         "bell": {
           "key": "goat-bell",
           "w": 14,
           "h": 16,
-          "x": 25.78,
-          "y": -1.4399999999999995
+          "x": 30.48,
+          "y": -9.6
         },
         "hat": {
           "key": "gear-hat",
           "w": 36,
           "h": 26,
           "x": 19.78,
-          "y": -60.480000000000004
+          "y": -55.67999999999999
         },
         "cape": {
           "key": "gear-cape",
           "w": 48,
           "h": 64,
-          "socketX": -15.84,
-          "socketY": -19.76
+          "socketX": 1.32,
+          "socketY": -23.92
         },
         "boot": {
           "key": "gear-boot",
           "w": 18,
           "h": 16,
-          "y": 24
+          "y": 21.599999999999998
         }
       },
       "shadow": {
@@ -1819,15 +1945,125 @@
       "w": 40,
       "h": 40
     },
-    "gear-icon-feet": {
-      "key": "gear-icon-feet",
+    "gear-icon-hooves": {
+      "key": "gear-icon-hooves",
       "w": 40,
       "h": 40
     },
-    "gear-icon-back": {
-      "key": "gear-icon-back",
+    "gear-icon-body": {
+      "key": "gear-icon-body",
       "w": 40,
       "h": 40
+    }
+  },
+  "gear": {
+    "hat": {
+      "clover": {
+        "key": "gear-hat-clover",
+        "w": 40,
+        "h": 30,
+        "fx": 0.52,
+        "fy": 0.34
+      },
+      "timber": {
+        "key": "gear-hat-timber",
+        "w": 42,
+        "h": 34,
+        "fx": 0.52,
+        "fy": 0.3
+      },
+      "scree": {
+        "key": "gear-hat-scree",
+        "w": 44,
+        "h": 22,
+        "fx": 0.58,
+        "fy": 0.51
+      },
+      "frost": {
+        "key": "gear-hat-frost",
+        "w": 44,
+        "h": 34,
+        "fx": 0.52,
+        "fy": 0.3
+      },
+      "spire": {
+        "key": "gear-hat-spire",
+        "w": 44,
+        "h": 22,
+        "fx": 0.58,
+        "fy": 0.51
+      },
+      "cloud": {
+        "key": "gear-hat-cloud",
+        "w": 42,
+        "h": 30,
+        "fx": 0.52,
+        "fy": 0.3
+      }
+    },
+    "body": {
+      "clover": {
+        "key": "gear-body-clover",
+        "w": 52,
+        "h": 36
+      },
+      "timber": {
+        "key": "gear-body-timber",
+        "w": 52,
+        "h": 38
+      },
+      "scree": {
+        "key": "gear-body-scree",
+        "w": 54,
+        "h": 34
+      },
+      "frost": {
+        "key": "gear-body-frost",
+        "w": 54,
+        "h": 38
+      },
+      "spire": {
+        "key": "gear-body-spire",
+        "w": 44,
+        "h": 32
+      },
+      "cloud": {
+        "key": "gear-body-cloud",
+        "w": 54,
+        "h": 38
+      }
+    },
+    "hooves": {
+      "clover": {
+        "key": "gear-hooves-clover",
+        "w": 20,
+        "h": 18
+      },
+      "timber": {
+        "key": "gear-hooves-timber",
+        "w": 20,
+        "h": 18
+      },
+      "scree": {
+        "key": "gear-hooves-scree",
+        "w": 20,
+        "h": 18
+      },
+      "frost": {
+        "key": "gear-hooves-frost",
+        "w": 28,
+        "h": 18
+      },
+      "spire": {
+        "key": "gear-hooves-spire",
+        "w": 20,
+        "h": 18
+      },
+      "cloud": {
+        "key": "gear-hooves-cloud",
+        "w": 22,
+        "h": 18
+      }
     }
   }
 }

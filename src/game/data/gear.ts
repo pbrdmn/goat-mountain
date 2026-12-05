@@ -1,7 +1,7 @@
 import { BIOMES } from './biomes';
 import type { BiomeId } from '../types';
 
-export type GearSlot = 'head' | 'feet' | 'back';
+export type GearSlot = 'head' | 'body' | 'hooves';
 
 export interface GearMods {
   launch?: number;
@@ -48,11 +48,12 @@ export interface GearSet {
 
 export const SLOT_LABELS: Record<GearSlot, string> = {
   head: 'HEAD',
-  feet: 'FEET',
-  back: 'BACK',
+  body: 'BODY',
+  hooves: 'HOOVES',
 };
 
-export const SLOT_ORDER: GearSlot[] = ['head', 'feet', 'back'];
+/** Order the loadout sheet and camp chips present slots in. */
+export const SLOT_ORDER: GearSlot[] = ['head', 'body', 'hooves'];
 
 const setSpecs: Array<{
   id: GearSetId;
@@ -69,17 +70,17 @@ const setSpecs: Array<{
   {
     id: 'clover',
     name: 'Clover',
-    names: { head: 'Clover Cap', feet: 'Soft Boots', back: 'Picnic Cape' },
+    names: { head: 'Clover Cap', hooves: 'Soft Boots', body: 'Picnic Cape' },
     color: 0x7fbe5e,
     itemMods: {
       head: { preview: 1.2 },
-      feet: { fallDamage: 0.9 },
-      back: { perfectHeal: 2 },
+      hooves: { fallDamage: 0.9 },
+      body: { perfectHeal: 2 },
     },
     descs: {
       head: 'A little more look-ahead on the arc.',
-      feet: 'Softer landings.',
-      back: 'A friendlier perfect landing.',
+      hooves: 'Softer landings.',
+      body: 'A friendlier perfect landing.',
     },
     bonus2: { fallDamage: 0.85 },
     bonus3: { safeFall: 10 },
@@ -89,17 +90,17 @@ const setSpecs: Array<{
   {
     id: 'timber',
     name: 'Timber',
-    names: { head: 'Timber Hood', feet: 'Bark Boots', back: 'Leaf Cloak' },
+    names: { head: 'Timber Hood', hooves: 'Bark Boots', body: 'Leaf Cloak' },
     color: 0x4f9c62,
     itemMods: {
       head: { preview: 1.15 },
-      feet: { grip: 1.08 },
-      back: { windResist: 0.15 },
+      hooves: { grip: 1.08 },
+      body: { windResist: 0.15 },
     },
     descs: {
       head: 'A clearer read of the next ledge.',
-      feet: 'A firmer catch on the edge.',
-      back: 'The wind finds less to grab.',
+      hooves: 'A firmer catch on the edge.',
+      body: 'The wind finds less to grab.',
     },
     bonus2: { windResist: 0.25 },
     bonus3: { windPreview: true },
@@ -109,17 +110,17 @@ const setSpecs: Array<{
   {
     id: 'scree',
     name: 'Scree',
-    names: { head: 'Scree Goggles', feet: 'Iron Hooves', back: 'Boulder Shell' },
+    names: { head: 'Scree Goggles', hooves: 'Iron Hooves', body: 'Boulder Shell' },
     color: 0x8a9098,
     itemMods: {
       head: { preview: 1.18 },
-      feet: { grip: 1.1 },
-      back: { fallDamage: 0.9 },
+      hooves: { grip: 1.1 },
+      body: { fallDamage: 0.9 },
     },
     descs: {
       head: 'Reads the rock before you commit.',
-      feet: 'Hooks into the smallest holds.',
-      back: 'Heavy, but it takes the impact.',
+      hooves: 'Hooks into the smallest holds.',
+      body: 'Heavy, but it takes the impact.',
     },
     bonus2: { grip: 1.15 },
     bonus3: { crumbleTime: 2 },
@@ -129,17 +130,17 @@ const setSpecs: Array<{
   {
     id: 'frost',
     name: 'Frost',
-    names: { head: 'Frost Hood', feet: 'Snowshoes', back: 'Fur Cape' },
+    names: { head: 'Frost Hood', hooves: 'Snowshoes', body: 'Fur Cape' },
     color: 0xbfe9ff,
     itemMods: {
       head: { preview: 1.15 },
-      feet: { iceSlide: 0.5 },
-      back: { maxHealth: 10 },
+      hooves: { iceSlide: 0.5 },
+      body: { maxHealth: 10 },
     },
     descs: {
       head: 'Keeps the snow out of your eyes.',
-      feet: 'Teeth for the ice.',
-      back: 'Warm enough to keep going.',
+      hooves: 'Teeth for the ice.',
+      body: 'Warm enough to keep going.',
     },
     bonus2: { iceSlide: 0.5 },
     bonus3: { iceSlide: 0, maxHealth: 10 },
@@ -149,17 +150,17 @@ const setSpecs: Array<{
   {
     id: 'spire',
     name: 'Spire',
-    names: { head: 'Spire Goggles', feet: 'Spike Boots', back: 'Rope Harness' },
+    names: { head: 'Spire Goggles', hooves: 'Spike Boots', body: 'Rope Harness' },
     color: 0x9aa7b8,
     itemMods: {
       head: { preview: 1.15, perfectWindow: 20 },
-      feet: { perfectWindow: 40 },
-      back: { grip: 1.08 },
+      hooves: { perfectWindow: 40 },
+      body: { grip: 1.08 },
     },
     descs: {
       head: 'The ledge arrives in sharp focus.',
-      feet: 'A wide, forgiving catch.',
-      back: 'One last chance on the long fall.',
+      hooves: 'A wide, forgiving catch.',
+      body: 'One last chance on the long fall.',
     },
     bonus2: { perfectWindow: 40 },
     bonus3: { grip: 1.25, fallSave: true },
@@ -169,17 +170,17 @@ const setSpecs: Array<{
   {
     id: 'cloud',
     name: 'Cloud',
-    names: { head: 'Cloud Cap', feet: 'Cloud Boots', back: 'Aether Cape' },
+    names: { head: 'Cloud Cap', hooves: 'Cloud Boots', body: 'Aether Cape' },
     color: 0xd8d0ff,
     itemMods: {
       head: { preview: 1.2 },
-      feet: { launch: 1.05 },
-      back: { fallDamage: 0.85 },
+      hooves: { launch: 1.05 },
+      body: { fallDamage: 0.85 },
     },
     descs: {
       head: 'Wide horizons, clear arcs.',
-      feet: 'A little lighter at the launch.',
-      back: 'Catches more than just wind.',
+      hooves: 'A little lighter at the launch.',
+      body: 'Catches more than just wind.',
     },
     bonus2: { fallDamage: 0.85 },
     bonus3: { glide: true },
@@ -248,7 +249,7 @@ export const CACHE_TARGETS: CacheTarget[] = GEAR_SETS.flatMap((set) => {
   const biome = BIOMES[set.tier - 1];
   const span = biome.endM - biome.startM;
   const fractions = [0.25, 0.55, 0.85];
-  const slots: GearSlot[] = ['head', 'feet', 'back'];
+  const slots: GearSlot[] = ['head', 'hooves', 'body'];
   return slots.map((slot, i) => ({
     itemId: set.items[slot].id,
     altitude: Number.isFinite(span)
@@ -258,17 +259,17 @@ export const CACHE_TARGETS: CacheTarget[] = GEAR_SETS.flatMap((set) => {
 }).sort((a, b) => a.altitude - b.altitude);
 
 export function gearLook(equipped: Record<GearSlot, string | null>): {
-  hat?: number;
-  cape?: number;
-  boots?: number;
+  hat?: GearSetId;
+  body?: GearSetId;
+  hooves?: GearSetId;
 } {
   const head = equipped.head ? GEAR_ITEM_BY_ID[equipped.head] : undefined;
-  const feet = equipped.feet ? GEAR_ITEM_BY_ID[equipped.feet] : undefined;
-  const back = equipped.back ? GEAR_ITEM_BY_ID[equipped.back] : undefined;
+  const hooves = equipped.hooves ? GEAR_ITEM_BY_ID[equipped.hooves] : undefined;
+  const body = equipped.body ? GEAR_ITEM_BY_ID[equipped.body] : undefined;
   return {
-    hat: head ? GEAR_SET_BY_ID[head.setId].color : undefined,
-    cape: back ? GEAR_SET_BY_ID[back.setId].color : undefined,
-    boots: feet ? GEAR_SET_BY_ID[feet.setId].color : undefined,
+    hat: head?.setId,
+    body: body?.setId,
+    hooves: hooves?.setId,
   };
 }
 

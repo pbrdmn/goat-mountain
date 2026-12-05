@@ -2,6 +2,7 @@ import { MAX_HEALTH, PERFECT_HEAL, PERFECT_WINDOW_MS } from '../constants';
 import {
   GEAR_ITEM_BY_ID,
   GEAR_SET_BY_ID,
+  SLOT_ORDER,
   setCounts,
   type GearMods,
   type GearSetId,
@@ -92,7 +93,7 @@ export function computeModifiers(save: SaveState): Modifiers {
     fallSave: false,
   };
 
-  for (const slot of ['head', 'feet', 'back'] as const) {
+  for (const slot of SLOT_ORDER) {
     const id = save.equipped[slot];
     if (!id) continue;
     const item = GEAR_ITEM_BY_ID[id];

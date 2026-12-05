@@ -16,7 +16,7 @@ snow, and the thin air of the Needles.
 - **Tap as you land** for a PERFECT landing: no skid, a small heal, and Flow.
 - Missing a ledge hurts. Longer falls hurt a lot more. Camps restore you fully.
 - Reach a **camp** at a biome boundary to save your run, heal, and swap gear.
-- Find **caches of biome gear** (Head, Feet, Back) and match 2 or 3 pieces for set
+- Find **caches of biome gear** (Head, Body, Hooves) and match 2 or 3 pieces for set
   bonuses. Gear is permanent and auto-equips with a set-break guardrail.
 - Find **goats trapped in cages**. Landing on the ledge shatters the cage, the freed
   goat leaps down the mountain, and it becomes selectable at Base Camp. Each goat's
@@ -45,7 +45,8 @@ Implemented:
   difficulty ramp
 - Ledge types: normal, crumbling, moving, icy, camp, rescue, cache
 - Camps as save points with a **Rest / Loadout / Continue** menu
-- Six biome gear sets (Head, Feet, Back), found in world caches:
+- Six biome gear sets (Head, Body, Hooves), found in world caches:
+  - each of the 18 pieces has its own painted art
   - auto-equip with a set-bonus guardrail
   - 2-piece and 3-piece bonuses
   - loadout swapping at Base Camp and at camps
@@ -92,10 +93,19 @@ Requires Node 22+.
 All gameplay art is local raster art. There are no runtime SVGs and no SVG
 fallbacks.
 
-- `tools/gen-art.mjs` uses `@napi-rs/canvas` to paint every asset at build time and
-  writes `src/game/assets/manifest.json`.
+- `tools/gen-art.mjs` orchestrates the run; the painters live in `tools/art/`
+  (`core`, `goats`, `gear`, `scenery`, `elements`, `ui`) and share one manifest
+  under `src/game/assets/manifest.json`. Uses `@napi-rs/canvas` at build time.
+- **Hybrid scenery:** gameplay sprites are procedural, but static backdrop art can
+  be supplied as painted plates under `tools/art-source/` (e.g.
+  `biomes/meadow/sky.png`, `shared/hills.png`). When a plate exists it is used
+  automatically; otherwise a procedural fallback is painted. Plates live outside
+  `public/art/`, so `npm run art` never deletes source artwork.
 - `public/art/goats/` — 2× part sprites (body, head, legs, tail, portrait,
-  mini, bell) for all six goats, plus shared tintable gear overlays.
+  mini, bell) for all six goats.
+- `public/art/gear/` — 18 distinct per-set pieces (hat / body / hooves × six
+  sets), plus the neutral scarf/bell/boot overlays. Goat#applyLook picks the
+  equipped set's art and scales it with the goat's body proportions.
 - `public/art/bg/` — per-biome sky gradients, far/near snow-capped mountain
   ranges, clouds, foreground hills, a pine treeline, a sun, and raster weather
   particles.
@@ -157,7 +167,9 @@ src/
     ui/                   HUD, buttons, LoadoutPanel
     util/                 RNG, ballistics, WebAudio synth
   main.ts                 Phaser bootstrap
-tools/gen-art.mjs         raster art generator
+tools/gen-art.mjs         raster art orchestrator
+tools/art/                painter modules (goats, gear, scenery, elements, ui)
+tools/art-source/         optional painted plates for backdrop art
 public/art/               generated sprites, backgrounds, environment, UI
 public/icons/             raster PWA icons
 netlify.toml

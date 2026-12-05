@@ -8,8 +8,8 @@ export interface CacheMarker {
 
 const SLOT_ICON: Record<GearItem['slot'], string> = {
   head: 'gear-icon-head',
-  feet: 'gear-icon-feet',
-  back: 'gear-icon-back',
+  hooves: 'gear-icon-hooves',
+  body: 'gear-icon-body',
 };
 
 export function createCacheMarker(scene: Phaser.Scene, def: LedgeDef): CacheMarker | null {

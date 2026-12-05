@@ -52,6 +52,17 @@ export interface GearPart extends BodyPart {
   y?: number;
 }
 
+export interface GearArt {
+  key: string;
+  w: number;
+  h: number;
+  /** Head-canvas anchor fractions (hat only): where the anchor point sits. */
+  fx?: number;
+  fy?: number;
+}
+
+export type GearArtSlot = 'hat' | 'body' | 'hooves';
+
 export interface GoatSkin {
   id: string;
   name: string;
@@ -77,6 +88,7 @@ export interface GoatSkin {
 export interface AssetManifest {
   images: ImageEntry[];
   skins: Record<string, GoatSkin>;
+  gear: Record<GearArtSlot, Record<string, GearArt>>;
   env: {
     sky: Record<string, string>;
     ledge: Record<string, string>;
@@ -95,6 +107,12 @@ export const DEFAULT_SKIN = SKINS.bramble;
 
 export function getSkin(id: string | undefined): GoatSkin {
   return (id && SKINS[id]) || DEFAULT_SKIN;
+}
+
+/** Per-set gear art for a slot, or undefined when that set/slot has no art. */
+export function gearArt(slot: GearArtSlot, setId: string | undefined): GearArt | undefined {
+  if (!setId) return undefined;
+  return MANIFEST.gear?.[slot]?.[setId];
 }
 
 export function imageEntry(key: string): ImageEntry | undefined {

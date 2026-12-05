@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { MANIFEST } from '../assets';
 import { BIOME_BY_ID } from '../data/biomes';
+import { measureTop } from '../util/measure';
 import type { LedgeDef } from '../types';
 
 /**
@@ -32,10 +33,27 @@ export function createLedgeView(
   const w = def.width;
   const bodyH = def.type === 'camp' ? 94 : 84;
 
-  // The painted rock texture has 8px of soft padding above the visible
-  // surface. Shift the 9-slice up so its top surface lands exactly on y = 0,
-  // where gameplay physics, the goat's feet and camp props all meet.
-  const surfaceY = -8;
+  const rockKey = MANIFEST.env.ledge[biome.id] ?? MANIFEST.env.ledge.meadow;
+  const TOP_INSET = 22;
+  const BOTTOM_INSET = 24;
+  // Measure the painted cap top (first row solid across the width, so stray
+  // blades don't count) and place the 9-slice so it lands on the physics line.
+  const probe = measureTop(scene, rockKey);
+  const capTop = probe ? (probe.topWide >= 0 ? probe.topWide : probe.top) : 16;
+  let capTopY = capTop;
+  if (probe && capTop > TOP_INSET) {
+    capTopY =
+      TOP_INSET +
+      ((capTop - TOP_INSET) * (bodyH - TOP_INSET - BOTTOM_INSET)) /
+        (probe.h - TOP_INSET - BOTTOM_INSET);
+  }
+  // Sink the visual surface a few px below the physics line so hooves and
+  // camp props read as planted in the cap rather than perched on its edge.
+  const LEDGE_SINK = 5;
+  const surfaceY = -capTopY - LEDGE_SINK;
+
+  // The painted rock texture has soft padding above the visible surface.
+  // Offset the 9-slice so the cap top lands exactly on y = 0.
   const shadow = scene.add
     .image(0, bodyH * 0.58 + surfaceY, 'ledge-shadow')
     .setOrigin(0.5, 0.5)
@@ -43,7 +61,6 @@ export function createLedgeView(
     .setAlpha(0.75);
   container.add(shadow);
 
-  const rockKey = MANIFEST.env.ledge[biome.id] ?? MANIFEST.env.ledge.meadow;
   const body = scene.add
     .nineslice(0, surfaceY, rockKey, undefined, Math.max(48, w), bodyH, 22, 22, 16, 24)
     .setOrigin(0.5, 0);

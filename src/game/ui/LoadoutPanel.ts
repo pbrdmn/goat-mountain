@@ -48,8 +48,8 @@ function describeMods(mods: GearMods): string {
 
 const SLOT_ICON: Record<GearSlot, string> = {
   head: 'gear-icon-head',
-  feet: 'gear-icon-feet',
-  back: 'gear-icon-back',
+  body: 'gear-icon-body',
+  hooves: 'gear-icon-hooves',
 };
 
 export class LoadoutPanel {
