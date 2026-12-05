@@ -30,7 +30,7 @@ function describeMods(mods: GearMods): string {
   if (mods.preview) out.push(`+${Math.round((mods.preview - 1) * 100)}% preview`);
   if (mods.grip) out.push(`+${Math.round((mods.grip - 1) * 100)}% grip`);
   if (mods.launch) out.push(`+${Math.round((mods.launch - 1) * 100)}% launch`);
-  if (mods.maxHealth) out.push(`+${mods.maxHealth} vigor`);
+  if (mods.maxHealth) out.push(`+${mods.maxHealth} health`);
   if (mods.fallDamage !== undefined)
     out.push(`-${Math.round((1 - mods.fallDamage) * 100)}% fall damage`);
   if (mods.safeFall) out.push(`+${mods.safeFall} m safe fall`);

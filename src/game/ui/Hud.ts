@@ -1,5 +1,11 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, MAX_HEALTH } from '../constants';
+import {
+  GEAR_ITEM_BY_ID,
+  GEAR_SET_BY_ID,
+  SLOT_ORDER,
+  type GearSlot,
+} from '../data/gear';
 
 const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
 const SERIF = 'Georgia, "Times New Roman", serif';
@@ -33,20 +39,25 @@ interface TextOpts {
 
 export class Hud {
   onToggleSound?: () => boolean;
+  onOpenLoadout?: () => void;
 
   private scene: Phaser.Scene;
   private panel: Phaser.GameObjects.NineSlice;
   private hintBg!: Phaser.GameObjects.NineSlice;
-  private hudLeaves: Phaser.GameObjects.Image[] = [];
   private hintLeaves: Phaser.GameObjects.Image[] = [];
   private altText: Phaser.GameObjects.Text;
   private bestText: Phaser.GameObjects.Text;
   private biomeText: Phaser.GameObjects.Text;
   private campText: Phaser.GameObjects.Text;
   private flowText: Phaser.GameObjects.Text;
-  private windText: Phaser.GameObjects.Text;
   private windShaft: Phaser.GameObjects.Image;
   private windHead: Phaser.GameObjects.Image;
+  private gearChips: {
+    chip: Phaser.GameObjects.Image;
+    icon: Phaser.GameObjects.Image;
+    slot: GearSlot;
+  }[] = [];
+  private toastBox?: Phaser.GameObjects.Container;
   private glideText: Phaser.GameObjects.Text;
   private healthBg: Phaser.GameObjects.Image;
   private healthFill: Phaser.GameObjects.Image;
@@ -71,111 +82,116 @@ export class Hud {
     this.scene = scene;
 
     this.panel = scene.add
-      .nineslice(360, 88, 'ui-hud', undefined, GAME_WIDTH - 48, 128, 30, 30, 30, 30)
+      .nineslice(360, 76, 'ui-hud', undefined, GAME_WIDTH - 48, 104, 30, 26, 30, 26)
       .setScrollFactor(0)
       .setDepth(1000)
       .setAlpha(0.98);
-    this.hudLeaves = [
-      scene.add
-        .image(36, 88, 'ui-leaf')
-        .setDisplaySize(30, 46)
-        .setScrollFactor(0)
-        .setDepth(1001)
-        .setAlpha(0.9),
-      scene.add
-        .image(GAME_WIDTH - 36, 88, 'ui-leaf')
-        .setDisplaySize(30, 46)
-        .setFlipX(true)
-        .setScrollFactor(0)
-        .setDepth(1001)
-        .setAlpha(0.9),
-    ];
 
-    this.makeText(46, 36, 'ALTITUDE', 14, 0xa9c0cf, { letterSpacing: 3 });
-
-    this.altText = this.makeText(42, 52, '0 m', 54, 0xf5efe2, {
-      serif: true,
-      bold: true,
-    });
-
-    this.bestText = this.makeText(46, 116, 'BEST 0 m', 13, 0x8fa6b5, {
-      letterSpacing: 1.5,
-    });
-
-    this.biomeText = this.makeText(360, 42, 'MEADOW', 24, 0xf5efe2, {
-      serif: true,
-      bold: true,
+    this.makeText(58, 44, 'ALTITUDE', 11, 0xa9c0cf, {
       letterSpacing: 3,
-      originX: 0.5,
-      originY: 0,
+      originY: 0.5,
     });
 
-    this.campText = this.makeText(360, 78, '', 13, 0x9fb5c4, {
+    this.altText = this.makeText(56, 76, '0 m', 42, 0xf5efe2, {
+      serif: true,
+      bold: true,
+      originY: 0.5,
+    });
+
+    this.bestText = this.makeText(58, 110, 'BEST 0 m', 11, 0x8fa6b5, {
+      letterSpacing: 1.5,
+      originY: 0.5,
+    });
+
+    this.biomeText = this.makeText(285, 54, 'MEADOW', 19, 0xf5efe2, {
+      serif: true,
+      bold: true,
+      letterSpacing: 2.5,
+      originX: 0.5,
+      originY: 0.5,
+    });
+
+    this.campText = this.makeText(285, 82, '', 11, 0x9fb5c4, {
       letterSpacing: 1,
       originX: 0.5,
-      originY: 0,
+      originY: 0.5,
     });
 
-    this.makeText(470, 38, 'VIGOR', 13, 0xa9c0cf, { letterSpacing: 2.5 });
+    this.makeText(392, 44, 'HEALTH', 11, 0xa9c0cf, {
+      letterSpacing: 2.5,
+      originY: 0.5,
+    });
 
     this.healthBg = scene.add
-      .image(470, 75, 'ui-bar-bg')
+      .image(392, 59, 'ui-bar-bg')
       .setOrigin(0, 0.5)
-      .setDisplaySize(180, 18)
+      .setDisplaySize(276, 10)
       .setScrollFactor(0)
       .setDepth(1002);
     this.healthFill = scene.add
-      .image(470, 75, 'ui-bar-fill')
+      .image(392, 59, 'ui-bar-fill')
       .setOrigin(0, 0.5)
-      .setDisplaySize(180, 18)
+      .setDisplaySize(276, 10)
       .setScrollFactor(0)
       .setDepth(1003);
-    this.healthText = this.makeText(660, 38, '100', 13, 0x9fb5c4, {
+    this.healthText = this.makeText(668, 44, '100', 11, 0x9fb5c4, {
       originX: 1,
-      originY: 0,
+      originY: 0.5,
     });
 
-    this.flowText = this.makeText(360, 108, '', 18, 0xffe9a8, {
+    // Gear medallions under the health pill: tap to open the loadout.
+    this.gearChips = SLOT_ORDER.map((slot, i) => {
+      const chip = scene.add
+        .image(392 + i * 36, 88, 'ui-chip')
+        .setDisplaySize(28, 28)
+        .setScrollFactor(0)
+        .setDepth(1002)
+        .setInteractive({ useHandCursor: true });
+      const icon = scene.add
+        .image(392 + i * 36 + 6.5, 88 + 6.5, `gear-icon-${slot}`)
+        .setDisplaySize(15, 15)
+        .setScrollFactor(0)
+        .setDepth(1003);
+      chip.on('pointerup', () => this.onOpenLoadout?.());
+      return { chip, icon, slot };
+    });
+
+    this.flowText = this.makeText(360, 146, '', 18, 0xffe9a8, {
       bold: true,
       letterSpacing: 2,
       originX: 0.5,
       originY: 0,
     }).setAlpha(0);
 
-    this.windText = this.makeText(470, 94, 'WIND', 10, 0xd8e9c8, {
-      letterSpacing: 1,
-      originX: 0,
-      originY: 0,
-    }).setAlpha(0);
     this.windShaft = scene.add
-      .image(520, 103, 'ui-wind-shaft')
+      .image(650, 88, 'ui-wind-shaft')
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(1001)
       .setTint(0xd8e9b4)
       .setAlpha(0);
     this.windHead = scene.add
-      .image(540, 103, 'ui-wind-head')
+      .image(656, 88, 'ui-wind-head')
       .setOrigin(0.5, 0.5)
       .setScrollFactor(0)
       .setDepth(1001)
       .setTint(0xd8e9b4)
       .setAlpha(0);
 
-    this.glideText = this.makeText(360, 194, 'GLIDING', 11, 0xd8d0ff, {
+    this.glideText = this.makeText(360, 170, 'GLIDING', 11, 0xd8d0ff, {
       letterSpacing: 4,
       originX: 0.5,
       originY: 0,
     }).setAlpha(0);
 
     // Hint pill near the bottom.
-    this.hintBox = scene.add.container(360, GAME_HEIGHT - 138).setScrollFactor(0).setDepth(1150);
-    this.hintBg = scene.add.nineslice(0, 0, 'ui-hint', undefined, 620, 60, 26, 26, 26, 26);
+    this.hintBox = scene.add.container(360, GAME_HEIGHT - 132).setScrollFactor(0).setDepth(1150);
+    this.hintBg = scene.add.nineslice(0, 0, 'ui-hint', undefined, 620, 48, 20, 18, 20, 18);
     this.hintBox.add(this.hintBg);
-    const leafL = scene.add.image(-292, 0, 'ui-leaf').setDisplaySize(26, 38).setAlpha(0.9);
+    const leafL = scene.add.image(-296, 0, 'ui-leaf').setDisplaySize(18, 28).setAlpha(0.9);
     const leafR = scene.add
-      .image(292, 0, 'ui-leaf')
-      .setDisplaySize(26, 38)
+      .image(296, 0, 'ui-leaf')
+      .setDisplaySize(18, 28)
       .setFlipX(true)
       .setAlpha(0.9);
     this.hintLeaves = [leafL, leafR];
@@ -183,11 +199,11 @@ export class Hud {
     this.hintText = scene.add
       .text(0, 0, '', {
         fontFamily: FONT,
-        fontSize: '17px',
+        fontSize: '15px',
         color: hex(0xe9f1f5),
         align: 'center',
         letterSpacing: 0.5,
-        wordWrap: { width: 570 },
+        wordWrap: { width: 560 },
       })
       .setOrigin(0.5)
       .setResolution(2);
@@ -275,10 +291,12 @@ export class Hud {
     const panelKey = `ui-hud-${suffix}`;
     const hintKey = `ui-hint-${suffix}`;
     if (this.scene.textures.exists(panelKey)) {
-      this.panel.setTexture(panelKey).setSlices(GAME_WIDTH - 48, 128, 30, 30, 30, 30);
+      this.panel
+        .setTexture(panelKey)
+        .setSlices(GAME_WIDTH - 48, 104, 30, 26, 30, 26);
     }
     if (this.scene.textures.exists(hintKey)) {
-      this.hintBg.setTexture(hintKey).setSlices(620, 60, 26, 26, 26, 26);
+      this.hintBg.setTexture(hintKey).setSlices(620, 48, 20, 18, 20, 18);
     }
     const accents: Record<string, number> = {
       meadow: 0xfff3a0,
@@ -289,7 +307,7 @@ export class Hud {
       crown: 0xffd9f2,
     };
     const accent = accents[suffix] ?? 0xd8b66a;
-    for (const leaf of [...this.hudLeaves, ...this.hintLeaves]) leaf.setTint(accent);
+    for (const leaf of this.hintLeaves) leaf.setTint(accent);
     this.windShaft?.setTint(accent);
     this.windHead?.setTint(accent);
   }
@@ -320,25 +338,24 @@ export class Hud {
     if (abs < 4) {
       if (this.lastWindLabel) {
         this.lastWindLabel = '';
-        this.windText.setAlpha(0);
         this.windShaft.setAlpha(0);
         this.windHead.setAlpha(0);
       }
       return;
     }
 
+    // Chevron at the right end of the bar; length tracks strength.
     const right = windX > 0;
-    const length = 16 + Math.min(1, abs / 80) * 58;
-    const tailX = right ? 520 : 650;
+    const length = 14 + Math.min(1, abs / 80) * 34;
+    const endX = 664;
     this.lastWindLabel = 'wind';
-    this.windText.setAlpha(0.72);
     this.windShaft
       .setOrigin(right ? 0 : 1, 0.5)
-      .setPosition(tailX, 103)
-      .setDisplaySize(length, 6)
+      .setPosition(right ? endX - 52 : endX, 88)
+      .setDisplaySize(length, 5)
       .setAlpha(0.88);
     this.windHead
-      .setPosition(right ? tailX + length : tailX - length, 103)
+      .setPosition(right ? endX - 52 + length + 6 : endX - length - 6, 88)
       .setFlipX(!right)
       .setAlpha(0.95);
   }
@@ -500,16 +517,120 @@ export class Hud {
     this.soundText.setAlpha(on ? 0.75 : 0.5);
   }
 
+  /** Refresh the in-bar gear medallions from the equipped loadout. */
+  setGear(equipped: Record<GearSlot, string | null>): void {
+    for (const g of this.gearChips) {
+      const id = equipped[g.slot];
+      const item = id ? GEAR_ITEM_BY_ID[id] : undefined;
+      const set = item ? GEAR_SET_BY_ID[item.setId] : undefined;
+      g.chip
+        .setTexture(set ? 'ui-chip-selected' : 'ui-chip')
+        .setTint(set ? set.color : 0xffffff)
+        .setAlpha(set ? 1 : 0.4);
+      g.icon.setAlpha(set ? 1 : 0.35);
+    }
+  }
+
+  /**
+   * Compact auto-dismissing card: slides up, holds, fades. Used for camp
+   * checkpoints and rescues so neither interrupts the climb.
+   */
+  showToast(
+    kicker: string,
+    title: string,
+    line: string,
+    opts: { portraitKey?: string; tint?: number; hold?: number } = {}
+  ): void {
+    const scene = this.scene;
+    if (this.toastBox) this.toastBox.destroy();
+
+    const hold = opts.hold ?? 4000;
+    const w = opts.portraitKey ? 460 : 400;
+    const box = scene.add
+      .container(360, GAME_HEIGHT - 236)
+      .setScrollFactor(0)
+      .setDepth(1300)
+      .setAlpha(0);
+    const bg = scene.add.nineslice(0, 0, 'ui-panel', undefined, w, 120, 20, 20, 20, 20);
+    box.add(bg);
+
+    const parts: Phaser.GameObjects.GameObject[] = [];
+    const leftAligned = !!opts.portraitKey;
+    if (opts.portraitKey) {
+      parts.push(
+        scene.add
+          .image(-w / 2 + 58, 0, 'ui-chip-selected')
+          .setDisplaySize(64, 64)
+          .setTint(opts.tint ?? 0xffffff),
+        scene.add.image(-w / 2 + 58, 0, opts.portraitKey).setDisplaySize(50, 50)
+      );
+    }
+    const tx = leftAligned ? -w / 2 + 106 : 0;
+    const originX = leftAligned ? 0 : 0.5;
+
+    const kick = scene.add
+      .text(tx, -34, kicker.toUpperCase(), {
+        fontFamily: FONT,
+        fontSize: '10px',
+        color: '#bfd2dd',
+        letterSpacing: 4,
+      })
+      .setOrigin(originX, 0.5)
+      .setResolution(2);
+    const titleText = scene.add
+      .text(tx, -4, title.toUpperCase(), {
+        fontFamily: SERIF,
+        fontSize: '24px',
+        fontStyle: 'bold',
+        color: '#f5efe2',
+        letterSpacing: 2,
+      })
+      .setOrigin(originX, 0.5)
+      .setResolution(2);
+    const lineText = scene.add
+      .text(tx, 28, line, {
+        fontFamily: FONT,
+        fontSize: '12px',
+        color: '#9fb5c4',
+        align: leftAligned ? 'left' : 'center',
+        wordWrap: { width: w - 130 },
+      })
+      .setOrigin(originX, 0.5)
+      .setResolution(2);
+
+    box.add([kick, titleText, lineText, ...parts]);
+    this.toastBox = box;
+
+    scene.tweens.add({
+      targets: box,
+      alpha: 1,
+      y: GAME_HEIGHT - 244,
+      duration: 240,
+      ease: 'Sine.easeOut',
+    });
+    scene.tweens.add({
+      targets: box,
+      alpha: 0,
+      delay: hold,
+      duration: 320,
+      ease: 'Sine.easeIn',
+      onComplete: () => {
+        box.destroy();
+        if (this.toastBox === box) this.toastBox = undefined;
+      },
+    });
+  }
+
   private drawHealth(value: number): void {
-    const w = 180;
-    const h = 18;
+    const w = 276;
+    const h = 10;
     const ratio = value / this.maxHealth;
 
     const color =
       ratio > 0.5
         ? lerpColor(0xf7d154, 0x7ed957, (ratio - 0.5) * 2)
         : lerpColor(0xff5d5d, 0xf7d154, ratio * 2);
-    const fillW = Math.max(10, w * Math.max(0.005, ratio));
+    const fillW = Math.max(6, w * Math.max(0.005, ratio));
     this.healthFill
       .setDisplaySize(fillW, h)
       .setTint(color)

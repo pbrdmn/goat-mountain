@@ -145,7 +145,7 @@ const setSpecs: Array<{
     bonus2: { iceSlide: 0.5 },
     bonus3: { iceSlide: 0, maxHealth: 10 },
     bonus2Text: '-50% ice slide',
-    bonus3Text: 'No ice slide · +10 vigor',
+    bonus3Text: 'No ice slide · +10 health',
   },
   {
     id: 'spire',

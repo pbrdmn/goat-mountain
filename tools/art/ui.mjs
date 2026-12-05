@@ -12,67 +12,79 @@ import {
 function panelTexture(key, W, H, opts) {
   const { c, ctx } = makeCanvas(W, H);
   const r = opts.radius ?? 22;
-  ctx.fillStyle = opts.fill ?? '#101c27';
+  // Soft vertical wash instead of a flat fill, so plates read as painted card.
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, opts.fill ?? '#101c27');
+  g.addColorStop(1, opts.fillBottom ?? shade(opts.fill ?? '#101c27', -14));
+  ctx.fillStyle = g;
   ctx.beginPath();
   ctx.roundRect(2, 2, W - 4, H - 4, r);
   ctx.fill();
+  // One thin gold line outside; inner hairline only for non-simple plates.
   ctx.strokeStyle = opts.border ?? 'rgba(255,255,255,0.10)';
-  ctx.lineWidth = opts.borderWidth ?? 2;
+  ctx.lineWidth = opts.borderWidth ?? 1.6;
   ctx.stroke();
-  // Painted texture inside the panel.
+  if (!opts.simple) {
+    ctx.strokeStyle = opts.innerBorder ?? 'rgba(255,231,166,0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(6.5, 6.5, W - 13, H - 13, Math.max(2, r - 4));
+    ctx.stroke();
+  }
+  // Whisper of grain so the flat areas do not look sterile.
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(4, 4, W - 8, H - 8, r - 2);
   ctx.clip();
   const rand = rngSeed(3000 + key.length);
-  for (let i = 0; i < 16; i += 1) {
-    ctx.fillStyle = `rgba(255,255,255,${0.012 + rand() * 0.018})`;
+  for (let i = 0; i < 8; i += 1) {
+    ctx.fillStyle = `rgba(255,255,255,${0.006 + rand() * 0.01})`;
     ctx.beginPath();
-    ctx.ellipse(rand() * W, rand() * H, 8 + rand() * 40, 2 + rand() * 8, rand(), 0, Math.PI * 2);
+    ctx.ellipse(rand() * W, rand() * H, 10 + rand() * 40, 2 + rand() * 6, rand(), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
-  // Inner highlight + optional second border.
-  ctx.strokeStyle = opts.innerBorder ?? 'rgba(255,255,255,0.05)';
-  ctx.lineWidth = opts.innerBorder ? 1.4 : 1;
-  ctx.beginPath();
-  ctx.roundRect(7, 7, W - 14, H - 14, Math.max(2, r - 5));
-  ctx.stroke();
   addImage(key, `art/ui/${key}.png`, W, H);
   saveCanvas(c, `art/ui/${key}.png`);
   manifest.ui[key] = { key, w: W, h: H };
+}
+
+/** Darken a hex or rgb() color by a small amount for gradient bottoms. */
+function shade(color, amount) {
+  const m = color.match(/rgba?\((\d+),(\d+),(\d+)/);
+  if (m) {
+    const d = (n) => Math.max(0, Math.min(255, n + amount));
+    return `rgb(${d(+m[1])},${d(+m[2])},${d(+m[3])})`;
+  }
+  const hex = color.replace('#', '');
+  const ch = (i) =>
+    Math.max(0, Math.min(255, parseInt(hex.slice(i, i + 2), 16) + amount))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${ch(0)}${ch(2)}${ch(4)}`;
 }
 
 function buttonTexture(key, primary) {
   const W = 150;
   const H = 96;
   const { c, ctx } = makeCanvas(W, H);
-  const r = 24;
-  ctx.fillStyle = primary ? '#f4ead7' : '#163528';
-  ctx.beginPath();
-  ctx.roundRect(4, 5, W - 8, H - 10, r);
-  ctx.fill();
-  ctx.strokeStyle = primary ? '#d8b66a' : 'rgba(216,182,106,0.72)';
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(6, 7, W - 12, H - 14, r - 3);
-  ctx.clip();
-  const rand = rngSeed(primary ? 4100 : 4200);
-  for (let i = 0; i < 18; i += 1) {
-    ctx.fillStyle = primary
-      ? `rgba(120,95,60,${0.025 + rand() * 0.035})`
-      : `rgba(255,255,255,${0.02 + rand() * 0.025})`;
-    ctx.beginPath();
-    ctx.ellipse(rand() * W, rand() * H, 10 + rand() * 50, 2 + rand() * 7, rand(), 0, Math.PI * 2);
-    ctx.fill();
+  // Standard rounded rectangle: one soft gradient, one thin rim, no streaks.
+  const r = 16;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  if (primary) {
+    g.addColorStop(0, '#f7eeda');
+    g.addColorStop(1, '#e7d8bb');
+  } else {
+    g.addColorStop(0, '#1b4231');
+    g.addColorStop(1, '#122b20');
   }
-  ctx.fillStyle = primary ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.10)';
+  ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.roundRect(12, 10, W - 24, 10, 5);
+  ctx.roundRect(2, 2, W - 4, H - 4, r);
   ctx.fill();
-  ctx.restore();
+  ctx.strokeStyle = primary ? 'rgba(160,124,58,0.75)' : 'rgba(216,182,106,0.55)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
   addImage(key, `art/ui/${key}.png`, W, H);
   saveCanvas(c, `art/ui/${key}.png`);
   manifest.ui[key] = { key, w: W, h: H };
@@ -267,15 +279,17 @@ function drawLeaf() {
 export function buildUi() {
   panelTexture('ui-panel', 160, 160, {
     fill: '#10231b',
-    border: 'rgba(216,182,106,0.48)',
+    fillBottom: '#0a1812',
+    border: 'rgba(216,182,106,0.5)',
     radius: 24,
-    borderWidth: 2,
+    borderWidth: 1.6,
   });
   panelTexture('ui-panel-gold', 160, 160, {
     fill: '#0b1420',
+    fillBottom: '#070d16',
     border: 'rgba(255,233,168,0.55)',
     radius: 24,
-    borderWidth: 2,
+    borderWidth: 1.6,
   });
   panelTexture('ui-pill', 160, 96, {
     fill: 'rgba(16,35,27,0.82)',
@@ -284,41 +298,43 @@ export function buildUi() {
   });
   panelTexture('ui-hud', 220, 180, {
     fill: 'rgba(20,52,38,0.96)',
-    border: '#d8b66a',
-    radius: 30,
-    borderWidth: 2.6,
-    innerBorder: 'rgba(255,231,166,0.22)',
+    border: 'rgba(216,182,106,0.55)',
+    radius: 18,
+    borderWidth: 1.6,
+    simple: true,
   });
   panelTexture('ui-hint', 220, 110, {
     fill: 'rgba(20,52,38,0.92)',
-    border: '#d8b66a',
-    radius: 26,
-    borderWidth: 2.4,
-    innerBorder: 'rgba(255,231,166,0.20)',
+    border: 'rgba(216,182,106,0.55)',
+    radius: 16,
+    borderWidth: 1.4,
+    simple: true,
   });
 
   const hudThemes = {
-    meadow: { fill: 'rgba(20,52,38,0.96)', border: '#d8b66a', inner: 'rgba(255,231,166,0.22)' },
-    pine: { fill: 'rgba(17,47,38,0.96)', border: '#d8b66a', inner: 'rgba(220,240,196,0.22)' },
-    rock: { fill: 'rgba(32,43,49,0.96)', border: '#c9b78f', inner: 'rgba(230,238,244,0.20)' },
-    snow: { fill: 'rgba(28,48,70,0.96)', border: '#d9e6f2', inner: 'rgba(240,250,255,0.28)' },
-    needles: { fill: 'rgba(25,33,50,0.96)', border: '#bfd0f0', inner: 'rgba(220,232,255,0.20)' },
-    crown: { fill: 'rgba(40,29,58,0.96)', border: '#f0c9e8', inner: 'rgba(255,220,245,0.22)' },
+    meadow: { fill: 'rgba(20,52,38,0.96)', border: 'rgba(216,182,106,0.55)', inner: 'rgba(255,231,166,0.16)' },
+    pine: { fill: 'rgba(17,47,38,0.96)', border: 'rgba(216,182,106,0.55)', inner: 'rgba(220,240,196,0.16)' },
+    rock: { fill: 'rgba(32,43,49,0.96)', border: 'rgba(201,183,143,0.5)', inner: 'rgba(230,238,244,0.14)' },
+    snow: { fill: 'rgba(28,48,70,0.96)', border: 'rgba(217,230,242,0.55)', inner: 'rgba(240,250,255,0.18)' },
+    needles: { fill: 'rgba(25,33,50,0.96)', border: 'rgba(191,208,240,0.5)', inner: 'rgba(220,232,255,0.14)' },
+    crown: { fill: 'rgba(40,29,58,0.96)', border: 'rgba(240,201,232,0.5)', inner: 'rgba(255,220,245,0.14)' },
   };
   for (const [id, theme] of Object.entries(hudThemes)) {
     panelTexture(`ui-hud-${id}`, 220, 180, {
       fill: theme.fill,
+      fillBottom: shade(theme.fill, -12),
       border: theme.border,
-      radius: 30,
-      borderWidth: 2.6,
-      innerBorder: theme.inner,
+      radius: 18,
+      borderWidth: 1.6,
+      simple: true,
     });
     panelTexture(`ui-hint-${id}`, 220, 110, {
       fill: theme.fill,
+      fillBottom: shade(theme.fill, -12),
       border: theme.border,
-      radius: 26,
-      borderWidth: 2.4,
-      innerBorder: theme.inner,
+      radius: 16,
+      borderWidth: 1.4,
+      simple: true,
     });
   }
   drawLeaf();

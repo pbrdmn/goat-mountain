@@ -221,6 +221,11 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.setBiome(startBiome.name, startBiome.id);
     this.hud.setMaxHealth(this.maxHealth);
     this.hud.setHealth(this.health);
+    this.hud.setGear(this.save.equipped);
+    this.rerollWind();
+    this.hud.onOpenLoadout = () => {
+      if (!this.overlayOpen && !this.gameOver) this.openLoadout();
+    };
     this.hud.onToggleSound = () => {
       this.save.sound = !this.save.sound;
       SaveData.write(this.save);
@@ -329,7 +334,7 @@ export default class ClimbScene extends Phaser.Scene {
         scene.syncCacheMarkers();
         scene.syncVisibleLedges();
         scene.registerCamp(camp);
-        scene.openCampOverlay(camp);
+        scene.showCampToast(camp);
         return true;
       },
       teleport: (altM: number) => {
@@ -526,7 +531,7 @@ export default class ClimbScene extends Phaser.Scene {
     ) {
       this.campTriggerAt = -1;
       if (this.currentLedge === this.campLedge && this.campLedge) {
-        this.openCampOverlay(this.campLedge);
+        this.showCampToast(this.campLedge);
       }
     }
   }
@@ -625,10 +630,24 @@ export default class ClimbScene extends Phaser.Scene {
     }
   }
 
+  /** Wind for the upcoming jump; re-rolled at aim start and held after. */
+  private windHold = 0;
+
   private currentWindX(): number {
+    // Wind stays put between jumps so the aim preview and the flight
+    // always agree on a single value.
+    return this.windHold;
+  }
+
+  /** Pick a fresh wind from the current biome's range for the next jump. */
+  private rerollWind(): void {
     const biome = biomeAtAltitude(this.altitude());
-    if (!biome.wind) return 0;
-    return biome.wind * Math.sin(this.simTime * 0.45 + biome.startM * 0.02);
+    if (!biome.wind) {
+      this.windHold = 0;
+      return;
+    }
+    const strength = biome.wind * (0.4 + Math.random() * 0.6);
+    this.windHold = Math.random() < 0.5 ? -strength : strength;
   }
 
   private recomputeMods(heal: boolean): void {
@@ -637,6 +656,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.health = heal ? this.maxHealth : Math.min(this.health, this.maxHealth);
     this.hud.setMaxHealth(this.maxHealth);
     this.hud.setHealth(this.health);
+    this.hud.setGear(this.save.equipped);
     this.goat?.setLook(gearLook(this.save.equipped));
   }
 
@@ -807,6 +827,7 @@ export default class ClimbScene extends Phaser.Scene {
   private beginAim(x: number, y: number): void {
     if (this.overlayOpen || this.gameOver || this.rescueCinematic || !this.goat.grounded) return;
     this.aiming = true;
+    this.rerollWind();
     this.frozen = true;
     this.accumulator = 0;
     this.aimStartX = x;
@@ -1190,7 +1211,14 @@ export default class ClimbScene extends Phaser.Scene {
     this.time.delayedCall(1600, () => {
       this.rescueCinematic = false;
       this.backdrop.setPaused(false);
-      this.openRescueOverlay(ledge);
+      const goat = ledge.rescueId ? GOAT_BY_ID[ledge.rescueId] : undefined;
+      if (goat) {
+        this.hud.showToast('CAGE UNLOCKED', goat.name, goat.tagline, {
+          portraitKey: getSkin(goat.id).portraitKey,
+          tint: goat.scarf,
+          hold: 4500,
+        });
+      }
     });
   }
 
@@ -1234,225 +1262,17 @@ export default class ClimbScene extends Phaser.Scene {
   // Camp / game over overlays
   // ---------------------------------------------------------------------------
 
-  private openCampOverlay(ledge: LedgeDef): void {
-    if (this.overlayOpen || this.gameOver) return;
-    this.overlayOpen = true;
-    this.cancelAim();
-    this.frozen = true;
-    this.pointerDown = false;
-    this.aiming = false;
-
+  private showCampToast(ledge: LedgeDef): void {
     const biome = biomeAtAltitude(-ledge.topY / PPM);
-    const alt = Math.round(-ledge.topY / PPM);
-
-    const overlay = this.add.container(0, 0).setScrollFactor(0).setDepth(3000);
-    const dim = this.add
-      .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x05090d, 0.66)
-      .setOrigin(0)
-      .setScrollFactor(0)
-      .setInteractive();
-    overlay.add(dim);
-
-    this.hud.hideHint();
-    this.hud.hideBanner();
-
-    const panel = this.add
-      .nineslice(360, 575, 'ui-panel', undefined, 564, 550, 24, 24, 24, 24);
-    const accent = this.add
-      .image(360, 312, 'ui-bar-fill')
-      .setDisplaySize(536, 8)
-      .setTint(biome.accent)
-      .setAlpha(0.55);
-    overlay.add([panel, accent]);
-
-    const kicker = this.add
-      .text(360, 340, 'CAMPFIRE', {
-        fontFamily: FONT,
-        fontSize: '13px',
-        color: hex(0xbfd2dd),
-        letterSpacing: 6,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-
-    const title = this.add
-      .text(360, 372, biome.name.toUpperCase(), {
-        fontFamily: SERIF,
-        fontSize: '44px',
-        fontStyle: 'bold',
-        color: hex(0xf5efe2),
-        align: 'center',
-        letterSpacing: 4,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-
-    const body = this.add
-      .text(360, 430, `Altitude ${alt} m · Health restored · Progress saved`, {
-        fontFamily: FONT,
-        fontSize: '14px',
-        color: hex(0xd8e6ee),
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-
-    const gearSummary = this.add
-      .text(360, 500, this.campGearText(), {
-        fontFamily: FONT,
-        fontSize: '12px',
-        color: hex(0x9fb5c4),
-        align: 'center',
-        wordWrap: { width: 480 },
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0.85);
-    this.campGearSummary = gearSummary;
-
-    const loadoutBtn = makeButton(
-      this,
-      360,
-      620,
-      'LOADOUT',
-      () => this.openLoadout(),
-      { primary: false, width: 380, height: 60, fontSize: 20 }
+    this.hud.showToast(
+      'CAMPFIRE',
+      biome.name,
+      `Saved · Health restored · ${this.campGearText()}`,
+      { hold: 4000 }
     );
-    const climbBtn = makeButton(
-      this,
-      360,
-      730,
-      'CLIMB ON',
-      () => {
-        sfx.click();
-        overlay.destroy();
-        this.overlay = undefined;
-        this.overlayOpen = false;
-        this.frozen = false;
-        this.campGearSummary = undefined;
-      },
-      { primary: true, width: 380, height: 74 }
-    );
-
-    overlay.add([kicker, title, body, gearSummary, loadoutBtn, climbBtn]);
-    this.overlay = overlay;
     sfx.camp();
-    this.cameras.main.flash(220, 255, 220, 150, false);
   }
 
-  private openRescueOverlay(ledge: LedgeDef): void {
-    if (this.overlayOpen || this.gameOver) return;
-    const goat = ledge.rescueId ? GOAT_BY_ID[ledge.rescueId] : undefined;
-    if (!goat) return;
-
-    this.overlayOpen = true;
-    this.cancelAim();
-    this.frozen = true;
-    this.pointerDown = false;
-    this.aiming = false;
-    this.hud.hideHint();
-    this.hud.hideBanner();
-
-    const overlay = this.add.container(0, 0).setScrollFactor(0).setDepth(3000);
-    const dim = this.add
-      .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x05090d, 0.66)
-      .setOrigin(0)
-      .setScrollFactor(0)
-      .setInteractive();
-    overlay.add(dim);
-
-    const panel = this.add
-      .nineslice(360, 622, 'ui-panel', undefined, 564, 540, 24, 24, 24, 24);
-    const accent = this.add
-      .image(360, 364, 'ui-bar-fill')
-      .setDisplaySize(536, 8)
-      .setTint(goat.scarf)
-      .setAlpha(0.62);
-    overlay.add([panel, accent]);
-
-    const kicker = this.add
-      .text(360, 398, 'CAGE UNLOCKED', {
-        fontFamily: FONT,
-        fontSize: '13px',
-        color: hex(0xbfd2dd),
-        letterSpacing: 5,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-
-    const title = this.add
-      .text(360, 434, goat.name.toUpperCase(), {
-        fontFamily: SERIF,
-        fontSize: '48px',
-        fontStyle: 'bold',
-        color: hex(0xf5efe2),
-        letterSpacing: 3,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-
-    const tagline = this.add
-      .text(360, 492, goat.tagline, {
-        fontFamily: FONT,
-        fontSize: '17px',
-        color: hex(goat.scarf),
-        letterSpacing: 1,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-
-    const blurb = this.add
-      .text(360, 534, goat.blurb, {
-        fontFamily: FONT,
-        fontSize: '16px',
-        color: hex(0xd8e6ee),
-        align: 'center',
-        wordWrap: { width: 450 },
-        lineSpacing: 6,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-
-    const badgeRing = this.add
-      .image(360, 640, 'ui-chip-selected')
-      .setDisplaySize(112, 112)
-      .setTint(goat.scarf);
-    const portrait = this.add
-      .image(360, 640, getSkin(goat.id).portraitKey)
-      .setDisplaySize(86, 86);
-
-    const body = this.add
-      .text(360, 710, `Rescued! Select ${goat.name} at Base Camp.`, {
-        fontFamily: FONT,
-        fontSize: '15px',
-        color: hex(0x9fb5c4),
-        align: 'center',
-        wordWrap: { width: 460 },
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-
-    const btn = makeButton(
-      this,
-      360,
-      800,
-      `WELCOME, ${goat.name.toUpperCase()}`,
-      () => {
-        sfx.click();
-        overlay.destroy();
-        this.overlay = undefined;
-        this.overlayOpen = false;
-        this.frozen = false;
-        this.backdrop.setPaused(false);
-      },
-      { primary: true, width: 400, height: 76 }
-    );
-
-    overlay.add([kicker, title, tagline, blurb, badgeRing, portrait, body, btn]);
-    this.overlay = overlay;
-    sfx.perfect();
-    this.cameras.main.flash(240, 255, 240, 200, false);
-  }
 
   private showGameOver(): void {
     if (this.overlayOpen) return;
@@ -1463,7 +1283,7 @@ export default class ClimbScene extends Phaser.Scene {
     const cp = this.save.checkpoint;
     const overlay = this.add.container(0, 0).setScrollFactor(0).setDepth(3000);
     const dim = this.add
-      .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x05090d, 0.72)
+      .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x05090d, 0.5)
       .setOrigin(0)
       .setScrollFactor(0)
       .setInteractive();
@@ -1473,18 +1293,13 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.hideBanner();
 
     const panel = this.add
-      .nineslice(360, 620, 'ui-panel', undefined, 564, 560, 24, 24, 24, 24);
-    const accent = this.add
-      .image(360, 352, 'ui-bar-fill')
-      .setDisplaySize(536, 8)
-      .setTint(0xff5d5d)
-      .setAlpha(0.6);
-    overlay.add([panel, accent]);
+      .nineslice(360, 500, 'ui-panel', undefined, 520, 440, 24, 24, 24, 24);
+    overlay.add(panel);
 
     const title = this.add
-      .text(360, 410, 'YOU TUMBLED', {
+      .text(360, 350, 'YOU TUMBLED', {
         fontFamily: SERIF,
-        fontSize: '46px',
+        fontSize: '40px',
         fontStyle: 'bold',
         color: hex(0xf5efe2),
         letterSpacing: 3,
@@ -1492,17 +1307,18 @@ export default class ClimbScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setResolution(2);
 
+    const hairline = this.add.rectangle(360, 382, 240, 1.5, 0xff5d5d, 0.5);
+
     const stats = this.add
       .text(
         360,
-        500,
-        `Altitude ${alt} m\nBest ${Math.floor(this.bestAltitude)} m\nPerfect landings ${this.perfectsThisRun}`,
+        420,
+        `ALTITUDE ${alt} m · BEST ${Math.floor(this.bestAltitude)} m · PERFECT ${this.perfectsThisRun}`,
         {
           fontFamily: FONT,
-          fontSize: '19px',
-          color: hex(0xd8e6ee),
-          align: 'center',
-          lineSpacing: 10,
+          fontSize: '13px',
+          color: hex(0x9fb5c4),
+          letterSpacing: 1.5,
         }
       )
       .setOrigin(0.5)
@@ -1514,31 +1330,43 @@ export default class ClimbScene extends Phaser.Scene {
         makeButton(
           this,
           360,
-          682,
+          512,
           'RETRY FROM CAMP',
           () => this.restart({ mode: 'continue' }),
-          { primary: true, width: 380, height: 78, sub: `Camp · ${Math.round(cp.altitude)} m` }
+          { primary: true, width: 340, height: 64, fontSize: 19 }
         )
       );
     } else {
       buttons.push(
-        makeButton(this, 360, 682, 'TRY AGAIN', () => this.restart({ mode: 'new' }), {
+        makeButton(this, 360, 512, 'TRY AGAIN', () => this.restart({ mode: 'new' }), {
           primary: true,
-          width: 360,
-          height: 78,
+          width: 340,
+          height: 64,
+          fontSize: 19,
         })
       );
     }
+    const sub = cp
+      ? this.add
+          .text(360, 562, `Camp · ${Math.round(cp.altitude)} m`, {
+            fontFamily: FONT,
+            fontSize: '12px',
+            color: hex(0x9fb5c4),
+          })
+          .setOrigin(0.5)
+          .setResolution(2)
+      : undefined;
 
     buttons.push(
-      makeButton(this, 360, 790, 'BASE CAMP', () => this.leaveToBase(), {
+      makeButton(this, 360, 620, 'BASE CAMP', () => this.leaveToBase(), {
         primary: false,
-        width: 360,
-        height: 72,
+        width: 340,
+        height: 60,
+        fontSize: 18,
       })
     );
 
-    overlay.add([title, stats, ...buttons]);
+    overlay.add([title, hairline, stats, ...buttons, ...(sub ? [sub] : [])]);
     this.overlay = overlay;
   }
 
