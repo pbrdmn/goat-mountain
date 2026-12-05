@@ -9,6 +9,7 @@ import {
   MAX_LAUNCH_SPEED,
   MAX_PULL,
   MIN_PULL,
+  MIN_AIM_HOLD_MS,
   PERFECT_HEAL,
   PERFECT_WINDOW_MS,
   PPM,
@@ -18,7 +19,13 @@ import {
 } from '../constants';
 import { getSkin } from '../assets';
 import { BIOMES, biomeAtAltitude, biomeIndexAtAltitude, nextCampAltitude } from '../data/biomes';
-import { GEAR_ITEM_BY_ID, GEAR_SET_BY_ID, gearLook } from '../data/gear';
+import {
+  GEAR_ITEM_BY_ID,
+  GEAR_SET_BY_ID,
+  GEAR_SETS,
+  SLOT_ORDER,
+  gearLook,
+} from '../data/gear';
 import { DEFAULT_GOAT, GOAT_BY_ID, type GoatDef } from '../data/goats';
 import { Backdrop } from '../objects/Backdrop';
 import { createCacheMarker, type CacheMarker } from '../objects/cacheMarker';
@@ -28,6 +35,7 @@ import { createRescueCage, type RescueCage } from '../objects/rescueCage';
 import { LedgeGenerator } from '../systems/LedgeGenerator';
 import { activeSetBonuses, computeModifiers, type Modifiers } from '../systems/Modifiers';
 import { SaveData, type SaveState } from '../systems/SaveData';
+import { RNG } from '../util/rng';
 import type { LedgeDef } from '../types';
 import { makeButton } from '../ui/Button';
 import { Hud } from '../ui/Hud';
@@ -536,8 +544,29 @@ export default class ClimbScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * One unowned piece per biome for this run, chosen with a run-scoped RNG.
+   * Biomes whose set is already complete get no chest.
+   */
+  private buildCachePlan(): Map<string, string> {
+    const plan = new Map<string, string>();
+    const rng = new RNG((this.seed ^ 0x9e3779b9) >>> 0);
+    for (const set of GEAR_SETS) {
+      const missing = SLOT_ORDER.map((slot) => set.items[slot]).filter(
+        (item) => !this.save.ownedGear.includes(item.id)
+      );
+      if (!missing.length) continue;
+      const idx = Math.min(
+        missing.length - 1,
+        Math.floor(rng.range(0, missing.length))
+      );
+      plan.set(set.biomeId, missing[idx].id);
+    }
+    return plan;
+  }
+
   private resolveStartLedge(): LedgeDef {
-    this.gen = new LedgeGenerator(this.seed);
+    this.gen = new LedgeGenerator(this.seed, this.buildCachePlan());
     let start = this.gen.startLedge;
 
     if (this.startCampIndex > 0) {
@@ -632,6 +661,7 @@ export default class ClimbScene extends Phaser.Scene {
 
   /** Wind for the upcoming jump; re-rolled at aim start and held after. */
   private windHold = 0;
+  private aimStartedAt = 0;
 
   private currentWindX(): number {
     // Wind stays put between jumps so the aim preview and the flight
@@ -819,6 +849,11 @@ export default class ClimbScene extends Phaser.Scene {
     this.pointerDown = false;
     this.gliding = false;
     if (!this.aiming) return;
+    // A tap too brief to be a deliberate pull never launches.
+    if (performance.now() - this.aimStartedAt < MIN_AIM_HOLD_MS) {
+      this.cancelAim();
+      return;
+    }
     const len = Math.hypot(this.pullX, this.pullY);
     if (len >= MIN_PULL) this.launch();
     else this.cancelAim();
@@ -828,6 +863,7 @@ export default class ClimbScene extends Phaser.Scene {
     if (this.overlayOpen || this.gameOver || this.rescueCinematic || !this.goat.grounded) return;
     this.aiming = true;
     this.rerollWind();
+    this.aimStartedAt = performance.now();
     this.frozen = true;
     this.accumulator = 0;
     this.aimStartX = x;

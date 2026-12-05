@@ -11,6 +11,8 @@ export const GRAVITY = 2200;
 export const MAX_PULL = 260;
 /** Drags shorter than this don't launch. */
 export const MIN_PULL = 20;
+/** Releases faster than this cancel instead of launching (no tap-jumps). */
+export const MIN_AIM_HOLD_MS = 500;
 /** Speed at full pull. */
 export const MAX_LAUNCH_SPEED = 1450;
 

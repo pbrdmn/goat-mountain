@@ -15,14 +15,18 @@ snow, and the thin air of the Needles.
 - **Release** to launch. Pull down to launch up; pull down-left to launch up-right.
 - **Tap as you land** for a PERFECT landing: no skid, a small heal, and Flow.
 - Missing a ledge hurts. Longer falls hurt a lot more. Camps restore you fully.
-- Reach a **camp** at a biome boundary to save your run, heal, and swap gear.
+- **Wind** picks a fresh gust when you start each jump and holds it until the
+  next, so the aim preview always shows the wind you will actually fight.
+- Reach a **camp** at a biome boundary to save and fully heal — a compact toast
+  confirms it and fades; the climb never stops for a campfire.
+- Swap gear anytime from the **gear medallions** in the top bar, or at Base Camp.
 - Find **caches of biome gear** (Head, Body, Hooves) and match 2 or 3 pieces for set
   bonuses. Gear is permanent and auto-equips with a set-break guardrail.
 - Find **goats trapped in cages**. Landing on the ledge shatters the cage, the freed
   goat leaps down the mountain, and it becomes selectable at Base Camp. Each goat's
   launch power and hoof-grip change how the climb feels.
 
-## Current build (v0.3.0)
+## Current build (v0.5.0)
 
 Implemented:
 
@@ -44,14 +48,20 @@ Implemented:
 - Six-biome ladder with a longer 4,400 m climb to The Crown and a per-biome
   difficulty ramp
 - Ledge types: normal, crumbling, moving, icy, camp, rescue, cache
-- Camps as save points with a **Rest / Loadout / Continue** menu
+- Camps as quiet save points: an auto-dismissing toast confirms the save and
+  heal; no full-screen interruption mid-climb
+- Rescues play out on the ledge, then a small toast introduces the new goat
 - Six biome gear sets (Head, Body, Hooves), found in world caches:
   - each of the 18 pieces has its own painted art
   - auto-equip with a set-bonus guardrail
   - 2-piece and 3-piece bonuses
   - loadout swapping at Base Camp and at camps
-- **Wind** in the higher biomes, with a HUD arrow whose length and direction track
-  the wind, plus Timber-set resistance
+- **Wind** in the higher biomes: re-rolled per jump at aim start and held steady
+  between jumps, shown as a chevron in the top bar, with Timber-set resistance
+- **Loot scarcity**: one chest per biome holding one piece of that biome's set —
+  a piece you don't own yet, so sets complete across runs, never in one
+- **Minimum aim hold**: releasing within 0.5 s cancels instead of launching, so
+  accidental taps never fire a jump
 - **Hold-to-glide** via the Cloud 3-piece set
 - Six goats with power/grip differences; rescue Pip, Boulder, Nimbus, Zephyr, Ibex
   from cages (the cage collapses, the freed goat leaps down the mountain, and the
@@ -60,6 +70,13 @@ Implemented:
   summary, and save reset
 - Animated painted campfires; grounded flags/fire rings, root-crowned floating
   islands, fired caches, cages, and reward markers
+- Overhauled UI language: slim rounded-rect top bar with a focal altitude
+  readout, HEALTH pill and tappable gear medallions; flat rounded-rectangle
+  buttons; calm game-over card with one-line stats
+- Measured contact geometry: ledge surface lines and goat foot spans are derived
+  from the painted textures at runtime, with a small sink so hooves plant in the
+  cap instead of balancing on its edge
+- Save format v3 with migration from the old Feet/Back slots to Head/Body/Hooves
 - Generated WebAudio ambience and SFX (no audio assets)
 - PWA: installable, offline after first load, portrait standalone display
 - Fixed button and goat-chip hit areas so the full control is tappable
@@ -70,7 +87,8 @@ Implemented:
 Next up:
 
 - Audio pass: score, richer ambience, and per-biome music
-- More organic hand-painted variants for the six goat skins and rare jump flourishes
+- Hand-painted backdrop plates (via `tools/art-source/`) for any biome that
+  wants them, on top of the procedural fallbacks
 - Wall-kick / chimney traversal for the Needles, plus goat signature abilities
 - Daily seed / leaderboards and a local records screen
 - Accessibility, install/update prompts, and automated tests/CI
@@ -112,14 +130,18 @@ fallbacks.
 - `public/art/env/` — painted 9-slice ledges per biome, connected ground terrain,
   root-crowned hanging vines, ice/crack/move overlays, camp flags and 4-frame
   campfires, cage, cache chest, tent, clearing, and stones.
-- `public/art/ui/` — biome-themed HUD/hint frames, panels, buttons, chips, bars,
-  leaf ornaments, and icons.
+- `public/art/ui/` — biome-themed rounded-rect plates for the HUD/hint bars and
+  cards, flat rounded-rectangle buttons, chips, bars, leaf ornaments, and icons.
 - `public/icons/` — PNG PWA icons and favicon. The old SVG icons were removed.
 
 `BootScene` loads the manifest behind a loading screen, reports download errors,
 and creates a raster placeholder for any missing key. Sprites are authored at 2×
 and displayed at design size; backgrounds and large environment layers use
 1× painted textures to keep the precache small.
+
+Contact geometry is measured at runtime: `src/game/util/measure.ts` probes the
+first and last painted rows of ledge and leg textures, so repainting art can
+never silently break where the goat's hooves meet the ledge.
 
 ## Deploy
 
@@ -136,6 +158,7 @@ The repo is ready for Netlify:
 
 - One pointer / one thumb. Drag anywhere; the goat is the anchor, so your finger
   doesn't cover the landing.
+- The gear medallions in the top bar open the loadout with one tap.
 - The world freezes while aiming, so crumble chains are planning puzzles, not
   reflex tests.
 - Tapping the landing within the generous catch window is optional on easy ledges
@@ -165,7 +188,7 @@ src/
     scenes/               Boot, BaseCamp, Climb
     systems/              LedgeGenerator, SaveData, Modifiers
     ui/                   HUD, buttons, LoadoutPanel
-    util/                 RNG, ballistics, WebAudio synth
+    util/                 RNG, ballistics, WebAudio synth, texture probes
   main.ts                 Phaser bootstrap
 tools/gen-art.mjs         raster art orchestrator
 tools/art/                painter modules (goats, gear, scenery, elements, ui)

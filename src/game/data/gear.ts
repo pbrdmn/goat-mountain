@@ -239,24 +239,22 @@ export const GEAR_ITEM_BY_ID: Record<string, GearItem> = GEAR_ITEMS.reduce(
   {} as Record<string, GearItem>
 );
 
-export interface CacheTarget {
-  itemId: string;
+export interface CachePlanEntry {
+  biomeId: BiomeId;
   altitude: number;
 }
 
-/** One cache per set piece, spread through its biome. */
-export const CACHE_TARGETS: CacheTarget[] = GEAR_SETS.flatMap((set) => {
+/** One chest per biome, placed around the middle of its span. */
+export const CACHE_PLAN: CachePlanEntry[] = GEAR_SETS.map((set) => {
   const biome = BIOMES[set.tier - 1];
   const span = biome.endM - biome.startM;
-  const fractions = [0.25, 0.55, 0.85];
-  const slots: GearSlot[] = ['head', 'hooves', 'body'];
-  return slots.map((slot, i) => ({
-    itemId: set.items[slot].id,
+  return {
+    biomeId: biome.id,
     altitude: Number.isFinite(span)
-      ? biome.startM + span * fractions[i]
-      : biome.startM + 150 + i * 300,
-  }));
-}).sort((a, b) => a.altitude - b.altitude);
+      ? biome.startM + span * 0.5
+      : biome.startM + 150,
+  };
+});
 
 export function gearLook(equipped: Record<GearSlot, string | null>): {
   hat?: GearSetId;

@@ -8,7 +8,7 @@ import {
   WORLD_RIGHT,
 } from '../constants';
 import { BIOMES, biomeAtAltitude } from '../data/biomes';
-import { CACHE_TARGETS } from '../data/gear';
+import { CACHE_PLAN } from '../data/gear';
 import { RESCUE_GOATS } from '../data/goats';
 import type { LedgeDef, LedgeType } from '../types';
 import { isReachable } from '../util/ballistics';
@@ -30,9 +30,11 @@ export class LedgeGenerator {
   private nextCampIndex = 1;
   private campsPlaced = 0;
   private nextRescueIndex = 0;
-  private nextCacheIndex = 0;
+  private cachesPlaced = new Set<string>();
+  private readonly cachePlan: Map<string, string>;
 
-  constructor(seed: number) {
+  constructor(seed: number, cachePlan: Map<string, string> = new Map()) {
+    this.cachePlan = cachePlan;
     this.rng = new RNG(seed);
 
     const ground: LedgeDef = {
@@ -143,10 +145,19 @@ export class LedgeGenerator {
         width = Math.max(width, 240);
         x = clamp(x, WORLD_LEFT + width / 2, WORLD_RIGHT - width / 2);
       } else {
-        const cache = CACHE_TARGETS[this.nextCacheIndex];
-        if (cache && nextAltM >= cache.altitude) {
-          cacheId = cache.itemId;
-          this.nextCacheIndex += 1;
+        // One chest per biome: the first free ledge past the biome's mid-span
+        // that the run's plan gives it.
+        const nextBiomeId = biomeAtAltitude(-nextAltM / PPM).id;
+        const target = CACHE_PLAN.find((c) => c.biomeId === nextBiomeId);
+        const itemId = this.cachePlan.get(nextBiomeId);
+        if (
+          target &&
+          itemId &&
+          !this.cachesPlaced.has(nextBiomeId) &&
+          nextAltM >= target.altitude
+        ) {
+          cacheId = itemId;
+          this.cachesPlaced.add(nextBiomeId);
           width = Math.max(width, 220);
           x = clamp(x, WORLD_LEFT + width / 2, WORLD_RIGHT - width / 2);
         }
