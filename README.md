@@ -15,28 +15,36 @@ snow, and the thin air of the Needles.
 - **Release** to launch. Pull down to launch up; pull down-left to launch up-right.
 - **Tap as you land** for a PERFECT landing: no skid, a small heal, and Flow.
 - Missing a ledge hurts. Longer falls hurt a lot more. Camps restore you fully.
-- Reach a **camp** at a biome boundary to save your run, heal, and continue later.
+- Reach a **camp** at a biome boundary to save your run, heal, and swap gear.
+- Find **caches of biome gear** (Head, Feet, Back) and match 2 or 3 pieces for set
+  bonuses. Gear is permanent and auto-equips with a set-break guardrail.
 - Find **goats trapped in cages**. Landing on the ledge shatters the cage, the freed
   goat leaps down the mountain, and it becomes selectable at Base Camp. Each goat's
   launch power and hoof-grip change how the climb feels.
 
-## Current build (v0.1.1)
+## Current build (v0.2.0)
 
 Implemented:
 
 - Slingshot aiming with a short, readable trajectory preview
 - Time-freeze while aiming (camps, crumbling ledges, and moving ledges all pause)
 - Auto-landing + optional tap-timed perfect landings (heal + Flow streak)
-- Fall damage scaled by fall distance, health, wipeouts
+- Fall damage scaled by fall distance, health, wipeouts, and one-use fall saves
 - Deterministic, always-reachable procedural ledges
 - Six-biome ladder with a longer 4,400 m climb to The Crown and a per-biome
   difficulty ramp
-- Ledge types: normal, crumbling, moving, icy, camp, rescue
-- Camps as save points: **Continue** from the last camp, with a seeded route
+- Ledge types: normal, crumbling, moving, icy, camp, rescue, cache
+- Camps as save points with a **Rest / Loadout / Continue** menu
+- Six biome gear sets (Head, Feet, Back), found in world caches:
+  - auto-equip with a set-bonus guardrail
+  - 2-piece and 3-piece bonuses
+  - loadout swapping at Base Camp and at camps
+- **Wind** in the higher biomes, with HUD indicator and Timber-set resistance
+- **Hold-to-glide** via the Cloud 3-piece set
 - Six goats with power/grip differences; rescue Pip, Boulder, Nimbus, Zephyr, Ibex
   from cages (the cage collapses, the freed goat leaps down the mountain, and the
   ledge keeps a freed marker on later runs)
-- Base Camp roster with goat selection and save reset
+- Base Camp roster with goat selection, gear summary, and save reset
 - Generated WebAudio ambience and SFX (no audio assets)
 - PWA: installable, offline after first load, portrait standalone display
 - Fixed button and goat-chip hit areas so the full control is tappable
@@ -44,10 +52,11 @@ Implemented:
 
 Next up:
 
-- Biome gear sets, auto-equip, 2/3-piece bonuses, and a camp loadout screen
-- Boon drafts at camps (run-scoped upgrades)
-- More ledge interactions (springs, wall-kicks) and later-bloom polish
-- Daily seed / leaderboards (online only; the game itself stays offline-first)
+- Visual/audio pass: goat animation, gear worn on the goat, richer ledges and
+  backgrounds, UI cards/icons, ambience and music
+- Wall-kick / chimney traversal for the Needles, plus goat signature abilities
+- Daily seed / leaderboards and a local records screen
+- Accessibility, install/update prompts, and automated tests/CI
 
 ## Run it
 
@@ -98,11 +107,11 @@ Only active with `?debug=1`:
 src/
   game/
     constants.ts          world scale, launch tuning, fall damage
-    data/                 biomes, goats
-    objects/              Goat, Backdrop, ledge drawing
+    data/                 biomes, goats, gear
+    objects/              Goat, Backdrop, cache marker, rescue cage, ledge drawing
     scenes/               Boot, BaseCamp, Climb
-    systems/              LedgeGenerator, SaveData
-    ui/                   HUD, buttons
+    systems/              LedgeGenerator, SaveData, Modifiers
+    ui/                   HUD, buttons, LoadoutPanel
     util/                 RNG, ballistics, WebAudio synth
   main.ts                 Phaser bootstrap
 public/                   icons, favicon

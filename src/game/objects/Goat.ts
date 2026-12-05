@@ -2,6 +2,12 @@ import Phaser from 'phaser';
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * Math.min(1, Math.max(0, t));
 
+export interface GoatLook {
+  hat?: number;
+  cape?: number;
+  boots?: number;
+}
+
 /**
  * The goat is a tiny vector puppet with a feet-anchored root.
  * Squash/stretch scales around the feet so it always feels planted.
@@ -25,11 +31,21 @@ export class Goat {
   private tilt = 0;
   private aimPower = 0;
   private bobT = 0;
+  private look: GoatLook;
+  private capeGfx: Phaser.GameObjects.Graphics;
+  private frontGfx: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, scarfColor = 0xc9524f) {
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    scarfColor = 0xc9524f,
+    look: GoatLook = {}
+  ) {
     this.scene = scene;
     this.x = x;
     this.y = y;
+    this.look = look;
 
     this.shadow = scene.add.ellipse(x, y + 3, 56, 14, 0x000000, 0.22).setDepth(9);
 
@@ -38,6 +54,9 @@ export class Goat {
     this.body = scene.add.container(0, -30);
     this.root.add(this.squash);
     this.squash.add(this.body);
+
+    this.capeGfx = scene.make.graphics({}, false);
+    this.body.add(this.capeGfx);
 
     const g = scene.make.graphics({}, false);
 
@@ -128,6 +147,44 @@ export class Goat {
     g.strokeCircle(22, 6, 4);
 
     this.body.add(g);
+
+    this.frontGfx = scene.make.graphics({}, false);
+    this.body.add(this.frontGfx);
+    this.redrawLook();
+  }
+
+  setLook(look: GoatLook): void {
+    this.look = look;
+    this.redrawLook();
+  }
+
+  private redrawLook(): void {
+    this.capeGfx.clear();
+    this.frontGfx.clear();
+
+    if (this.look.cape !== undefined) {
+      this.capeGfx.fillStyle(this.look.cape, 0.9);
+      this.capeGfx.fillTriangle(-16, -32, -37, 10, -2, 4);
+      this.capeGfx.fillStyle(this.look.cape, 0.5);
+      this.capeGfx.fillTriangle(-12, -30, -29, 6, -6, 0);
+    }
+
+    if (this.look.boots !== undefined) {
+      for (const lx of [-20, -6, 8, 20]) {
+        this.frontGfx.fillStyle(this.look.boots, 1);
+        this.frontGfx.fillRoundedRect(lx - 1, 21, 10, 7, 2);
+        this.frontGfx.fillStyle(0xffffff, 0.16);
+        this.frontGfx.fillRoundedRect(lx, 22, 8, 2, 1);
+      }
+    }
+
+    if (this.look.hat !== undefined) {
+      this.frontGfx.fillStyle(this.look.hat, 1);
+      this.frontGfx.fillEllipse(31, -23, 27, 11);
+      this.frontGfx.fillRoundedRect(18, -26, 27, 5, 2);
+      this.frontGfx.fillStyle(0xffffff, 0.18);
+      this.frontGfx.fillEllipse(31, -24, 12, 4);
+    }
   }
 
   setPosition(x: number, y: number): void {

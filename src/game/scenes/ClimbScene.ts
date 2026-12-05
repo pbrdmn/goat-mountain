@@ -17,16 +17,20 @@ import {
   WORLD_RIGHT,
 } from '../constants';
 import { BIOMES, biomeAtAltitude, biomeIndexAtAltitude, nextCampAltitude } from '../data/biomes';
+import { GEAR_ITEM_BY_ID, GEAR_SET_BY_ID, gearLook } from '../data/gear';
 import { DEFAULT_GOAT, GOAT_BY_ID, type GoatDef } from '../data/goats';
 import { Backdrop } from '../objects/Backdrop';
+import { createCacheMarker, type CacheMarker } from '../objects/cacheMarker';
 import { Goat } from '../objects/Goat';
 import { createLedgeView } from '../objects/ledgeView';
 import { createRescueCage, type RescueCage } from '../objects/rescueCage';
 import { LedgeGenerator } from '../systems/LedgeGenerator';
+import { activeSetBonuses, computeModifiers, type Modifiers } from '../systems/Modifiers';
 import { SaveData, type SaveState } from '../systems/SaveData';
 import type { LedgeDef } from '../types';
 import { makeButton } from '../ui/Button';
 import { Hud } from '../ui/Hud';
+import { LoadoutPanel } from '../ui/LoadoutPanel';
 import { sfx } from '../util/audio';
 
 interface ClimbData {
@@ -90,7 +94,14 @@ export default class ClimbScene extends Phaser.Scene {
   private campLedge: LedgeDef | null = null;
   private rescueCinematic = false;
   private rescueCages = new Map<number, RescueCage>();
+  private cacheMarkers = new Map<number, CacheMarker>();
   private selectedGoat: GoatDef = DEFAULT_GOAT;
+  private mods!: Modifiers;
+  private maxHealth = MAX_HEALTH;
+  private fallSaveUsed = false;
+  private gliding = false;
+  private glideHoldStart = 0;
+  private campGearSummary?: Phaser.GameObjects.Text;
 
   private gameOver = false;
   private firstLaunch = false;
@@ -131,7 +142,12 @@ export default class ClimbScene extends Phaser.Scene {
     this.campLedge = null;
     this.rescueCinematic = false;
     this.rescueCages = new Map();
+    this.cacheMarkers = new Map();
     this.selectedGoat = DEFAULT_GOAT;
+    this.fallSaveUsed = false;
+    this.gliding = false;
+    this.glideHoldStart = 0;
+    this.campGearSummary = undefined;
     this.gameOver = false;
     this.firstLaunch = false;
     this.audioReady = false;
@@ -167,6 +183,9 @@ export default class ClimbScene extends Phaser.Scene {
       }
     }
 
+    this.mods = computeModifiers(this.save);
+    this.maxHealth = this.mods.maxHealth;
+    this.health = this.maxHealth;
     this.bestAltitude = this.save.bestAltitude;
   }
 
@@ -185,13 +204,20 @@ export default class ClimbScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(900);
 
-    this.goat = new Goat(this, start.x, start.topY, this.selectedGoat.scarf);
+    this.goat = new Goat(
+      this,
+      start.x,
+      start.topY,
+      this.selectedGoat.scarf,
+      gearLook(this.save.equipped)
+    );
     this.goat.grounded = true;
     this.currentLedge = start;
     this.fallApexY = start.topY;
 
     this.hud = new Hud(this, this.save.sound);
     this.hud.setBiome(biomeAtAltitude(-start.topY / PPM).name);
+    this.hud.setMaxHealth(this.maxHealth);
     this.hud.setHealth(this.health);
     this.hud.onToggleSound = () => {
       this.save.sound = !this.save.sound;
@@ -210,6 +236,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.cameras.main.fadeIn(220, 11, 17, 24);
 
     this.syncRescueCages();
+    this.syncCacheMarkers();
     this.syncVisibleLedges();
 
     this.input.on('pointerdown', this.onPointerDown, this);
@@ -271,6 +298,14 @@ export default class ClimbScene extends Phaser.Scene {
         camY: scene.cameras.main.scrollY,
         goat: scene.selectedGoat.id,
         rescued: [...scene.save.rescued],
+        maxHealth: scene.maxHealth,
+        gliding: scene.gliding,
+        fallSaveUsed: scene.fallSaveUsed,
+        glideUnlocked: scene.mods.glide,
+        fallSaveUnlocked: scene.mods.fallSave,
+        cacheMarkers: scene.cacheMarkers.size,
+        ownedGear: [...scene.save.ownedGear],
+        equipped: { ...scene.save.equipped },
         checkpoint: scene.save.checkpoint,
       }),
       openCamp: (index: number) => {
@@ -373,6 +408,36 @@ export default class ClimbScene extends Phaser.Scene {
         scene.cameras.main.scrollY = scene.camY;
         return true;
       },
+      toCache: (id: string) => {
+        const l = scene.gen.ledges.find((x) => x.cacheId === id && !x.broken);
+        if (!l) return false;
+        scene.goat.x = l.x;
+        scene.goat.y = l.topY;
+        scene.goat.grounded = true;
+        scene.goat.vx = 0;
+        scene.goat.vy = 0;
+        scene.currentLedge = l;
+        scene.fallApexY = l.topY;
+        scene.camY = l.topY - GAME_HEIGHT * CAMERA_ANCHOR;
+        scene.cameras.main.scrollY = scene.camY;
+        return true;
+      },
+      grantGear: (id: string) => {
+        const item = GEAR_ITEM_BY_ID[id];
+        if (!item) return false;
+        if (!scene.save.ownedGear.includes(id)) scene.save.ownedGear.push(id);
+        scene.save.equipped[item.slot] = id;
+        SaveData.write(scene.save);
+        scene.recomputeMods(true);
+        return true;
+      },
+      takeCache: (id: string) => {
+        const l = scene.gen.ledges.find((x) => x.cacheId === id && !x.broken);
+        if (!l) return false;
+        scene.collectCache(l);
+        return true;
+      },
+      openLoadout: () => scene.openLoadout(),
       kill: () => scene.die(),
     };
   }
@@ -397,7 +462,15 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.setAltitude(alt, this.bestAltitude);
     this.hud.setHealth(this.health);
     this.hud.setFlow(this.flow);
+    this.hud.setWind(this.currentWindX());
     this.updateCampText(alt);
+
+    if (this.goat.grounded || !this.pointerDown || !this.mods.glide) {
+      this.gliding = false;
+    } else if (performance.now() - this.glideHoldStart > 180) {
+      this.gliding = true;
+    }
+    this.hud.setGliding(this.gliding);
 
     if (!this.frozen && !this.overlayOpen && !this.gameOver) {
       this.accumulator += dt;
@@ -427,7 +500,10 @@ export default class ClimbScene extends Phaser.Scene {
 
     const before = this.gen.ledges.length;
     this.gen.ensureAhead(this.goat.y);
-    if (this.gen.ledges.length !== before) this.syncRescueCages();
+    if (this.gen.ledges.length !== before) {
+      this.syncRescueCages();
+      this.syncCacheMarkers();
+    }
     this.syncVisibleLedges();
 
     this.animateCrumblyViews();
@@ -540,6 +616,107 @@ export default class ClimbScene extends Phaser.Scene {
     }
   }
 
+  private currentWindX(): number {
+    const biome = biomeAtAltitude(this.altitude());
+    if (!biome.wind) return 0;
+    return biome.wind * Math.sin(this.simTime * 0.45 + biome.startM * 0.02);
+  }
+
+  private recomputeMods(heal: boolean): void {
+    this.mods = computeModifiers(this.save);
+    this.maxHealth = this.mods.maxHealth;
+    this.health = heal ? this.maxHealth : Math.min(this.health, this.maxHealth);
+    this.hud.setMaxHealth(this.maxHealth);
+    this.hud.setHealth(this.health);
+    this.goat?.setLook(gearLook(this.save.equipped));
+  }
+
+  private syncCacheMarkers(): void {
+    for (const def of this.gen.ledges) {
+      if (def.type !== 'cache' || !def.cacheId || this.cacheMarkers.has(def.id)) continue;
+      if (this.save.ownedGear.includes(def.cacheId)) continue;
+      const marker = createCacheMarker(this, def);
+      if (marker) this.cacheMarkers.set(def.id, marker);
+    }
+  }
+
+  private collectCache(ledge: LedgeDef): void {
+    if (!ledge.cacheId) return;
+    const item = GEAR_ITEM_BY_ID[ledge.cacheId];
+    if (!item || this.save.ownedGear.includes(item.id)) return;
+
+    const before = activeSetBonuses(this.save).map((b) => `${b.setId}:${b.pieces}`);
+    this.save.ownedGear.push(item.id);
+
+    let equipped = false;
+    let blocked = false;
+    const currentId = this.save.equipped[item.slot];
+    const current = currentId ? GEAR_ITEM_BY_ID[currentId] : undefined;
+
+    if (!current || item.tier > current.tier) {
+      const active3 = activeSetBonuses(this.save).find((b) => b.pieces >= 3);
+      if (active3) {
+        const old = this.save.equipped[item.slot];
+        this.save.equipped[item.slot] = item.id;
+        const still3 = activeSetBonuses(this.save).some(
+          (b) => b.setId === active3.setId && b.pieces >= 3
+        );
+        if (still3) equipped = true;
+        else {
+          this.save.equipped[item.slot] = old;
+          blocked = true;
+        }
+      } else {
+        this.save.equipped[item.slot] = item.id;
+        equipped = true;
+      }
+    }
+
+    SaveData.write(this.save);
+    this.recomputeMods(false);
+
+    const set = GEAR_SET_BY_ID[item.setId];
+    const detail = equipped
+      ? `Equipped · ${set?.name ?? ''}`
+      : blocked
+        ? 'Stashed · would break a set bonus'
+        : 'Stashed · change at camp';
+    this.hud.showUpgrade(item.name, detail, equipped ? 'NEW UPGRADE' : 'GEAR FOUND');
+    sfx.perfect();
+
+    const marker = this.cacheMarkers.get(ledge.id);
+    marker?.collect();
+    this.cacheMarkers.delete(ledge.id);
+
+    const after = activeSetBonuses(this.save);
+    const newBonus = after.find((b) => !before.includes(`${b.setId}:${b.pieces}`));
+    if (newBonus) {
+      this.time.delayedCall(700, () =>
+        this.hud.showBanner('SET BONUS', `${newBonus.name} ${newBonus.pieces}/3`)
+      );
+    }
+  }
+
+  private campGearText(): string {
+    const bonuses = activeSetBonuses(this.save);
+    return bonuses.length
+      ? `Gear · ${bonuses.map((b) => `${b.name} ${b.pieces}/3`).join(' · ')}`
+      : 'Gear · no set bonus';
+  }
+
+  private updateCampGearSummary(): void {
+    this.campGearSummary?.setText(this.campGearText());
+  }
+
+  private openLoadout(): void {
+    new LoadoutPanel(this, this.save, {
+      onChange: () => {
+        this.recomputeMods(true);
+        this.updateCampGearSummary();
+      },
+    });
+  }
+
   private animateCrumblyViews(): void {
     for (const l of this.gen.ledges) {
       if (l.type !== 'crumbly' || l.broken) continue;
@@ -580,12 +757,14 @@ export default class ClimbScene extends Phaser.Scene {
     if (this.goat.grounded) {
       if (
         !this.perfectAwarded &&
-        now - this.landedAt <= PERFECT_WINDOW_MS &&
+        now - this.landedAt <= this.mods.perfectWindow &&
         this.health > 0
       ) {
         this.awardPerfect();
       }
       this.beginAim(pointer.x, pointer.y);
+    } else {
+      this.glideHoldStart = now;
     }
   }
 
@@ -608,6 +787,7 @@ export default class ClimbScene extends Phaser.Scene {
 
   private onPointerUp(): void {
     this.pointerDown = false;
+    this.gliding = false;
     if (!this.aiming) return;
     const len = Math.hypot(this.pullX, this.pullY);
     if (len >= MIN_PULL) this.launch();
@@ -653,7 +833,7 @@ export default class ClimbScene extends Phaser.Scene {
     }
 
     const power = Math.min(1, len / MAX_PULL);
-    const speed = power * MAX_LAUNCH_SPEED * this.selectedGoat.power;
+    const speed = power * MAX_LAUNCH_SPEED * this.mods.launch;
     const dirX = -this.pullX / len;
     const dirY = -this.pullY / len;
 
@@ -756,7 +936,11 @@ export default class ClimbScene extends Phaser.Scene {
     }
 
     const prevY = this.goat.y;
-    this.goat.vy += GRAVITY * dt;
+    const windX = this.currentWindX();
+    this.goat.vx += windX * (1 - this.mods.windResist) * dt;
+    const gravity = this.gliding ? GRAVITY * 0.32 : GRAVITY;
+    this.goat.vy += gravity * dt;
+    if (this.gliding) this.goat.vy = Math.min(this.goat.vy, 250);
     this.goat.x += this.goat.vx * dt;
     this.goat.y += this.goat.vy * dt;
 
@@ -781,7 +965,7 @@ export default class ClimbScene extends Phaser.Scene {
       for (const l of this.gen.ledges) {
         if (l.broken) continue;
         if (prevY <= l.topY && this.goat.y >= l.topY) {
-          const grab = 18 * this.selectedGoat.grip;
+          const grab = 18 * this.mods.grip;
           if (
             this.goat.x >= l.x - l.width / 2 - grab &&
             this.goat.x <= l.x + l.width / 2 + grab
@@ -821,7 +1005,7 @@ export default class ClimbScene extends Phaser.Scene {
     if (
       damage <= 0 &&
       !this.perfectAwarded &&
-      now - this.lastTapAt <= PERFECT_WINDOW_MS
+      now - this.lastTapAt <= this.mods.perfectWindow
     ) {
       perfect = true;
     }
@@ -832,16 +1016,27 @@ export default class ClimbScene extends Phaser.Scene {
     if (perfect || ledge.type !== 'ice') {
       this.slideVx = 0;
     } else {
-      this.slideVx = clamp(impactVx * 0.65, -650, 650);
+      this.slideVx = clamp(impactVx * this.mods.iceSlide, -650, 650);
     }
     this.dust(this.goat.x, this.goat.y, 0xfff3d0, 200, 340, 9);
 
     if (damage > 0) {
-      this.health = Math.max(0, this.health - damage);
-      this.flow = 0;
-      this.hud.flashDamage(damage);
-      this.cameras.main.shake(180, Math.min(0.014, damage / 8000));
-      sfx.hurt();
+      const lethal = this.health - damage <= 0;
+      if (lethal && this.mods.fallSave && !this.fallSaveUsed) {
+        this.fallSaveUsed = true;
+        this.health = 1;
+        this.flow = 0;
+        this.hud.flashDamage(damage);
+        this.hud.showBanner('SAVED', 'Lucky Feather');
+        this.cameras.main.shake(220, 0.012);
+        sfx.perfect();
+      } else {
+        this.health = Math.max(0, this.health - damage);
+        this.flow = 0;
+        this.hud.flashDamage(damage);
+        this.cameras.main.shake(180, Math.min(0.014, damage / 8000));
+        sfx.hurt();
+      }
     } else {
       sfx.land();
       if (!perfect) this.flow = 0;
@@ -850,13 +1045,17 @@ export default class ClimbScene extends Phaser.Scene {
     if (perfect) this.awardPerfect();
 
     if (ledge.type === 'crumbly' && !ledge.broken) {
-      ledge.crumbleT = 1.5;
+      ledge.crumbleT = 1.5 * this.mods.crumbleTime;
     }
 
     if (ledge.type === 'camp' && !ledge.campUsed) {
       this.registerCamp(ledge);
       this.campLedge = ledge;
       this.campTriggerAt = this.realTime + 0.75;
+    }
+
+    if (ledge.type === 'cache' && ledge.cacheId) {
+      this.collectCache(ledge);
     }
 
     if (
@@ -875,16 +1074,16 @@ export default class ClimbScene extends Phaser.Scene {
   }
 
   private computeFallDamage(fallM: number): number {
-    const over = Math.max(0, fallM - SAFE_FALL_M);
+    const over = Math.max(0, fallM - SAFE_FALL_M - this.mods.safeFall);
     if (over <= 0) return 0;
-    return Math.min(100, 8 * Math.pow(over / 10, 1.4));
+    return Math.min(100, 8 * Math.pow(over / 10, 1.4)) * this.mods.fallDamage;
   }
 
   private awardPerfect(): void {
     this.perfectAwarded = true;
     this.flow += 1;
     this.perfectsThisRun += 1;
-    this.health = Math.min(MAX_HEALTH, this.health + PERFECT_HEAL);
+    this.health = Math.min(this.maxHealth, this.health + this.mods.perfectHeal);
     this.goat.perfectFlash();
     this.hud.showPerfect(this.goat.x, this.goat.y, this.flow);
     this.hud.setFlow(this.flow);
@@ -928,7 +1127,7 @@ export default class ClimbScene extends Phaser.Scene {
 
   private registerCamp(ledge: LedgeDef): void {
     ledge.campUsed = true;
-    this.health = MAX_HEALTH;
+    this.health = this.maxHealth;
     const alt = this.altitude();
     this.save.seed = this.seed;
     this.save.bestAltitude = Math.max(this.save.bestAltitude, Math.floor(alt));
@@ -1037,6 +1236,7 @@ export default class ClimbScene extends Phaser.Scene {
     const dim = this.add
       .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x05090d, 0.66)
       .setOrigin(0)
+      .setScrollFactor(0)
       .setInteractive();
     overlay.add(dim);
 
@@ -1045,15 +1245,15 @@ export default class ClimbScene extends Phaser.Scene {
 
     const panel = this.add.graphics();
     panel.fillStyle(0x101c27, 0.98);
-    panel.fillRoundedRect(78, 372, 564, 500, 30);
+    panel.fillRoundedRect(78, 300, 564, 550, 30);
     panel.lineStyle(2, 0xffffff, 0.1);
-    panel.strokeRoundedRect(78, 372, 564, 500, 30);
+    panel.strokeRoundedRect(78, 300, 564, 550, 30);
     panel.fillStyle(biome.accent, 0.18);
-    panel.fillRoundedRect(78, 372, 564, 10, 5);
+    panel.fillRoundedRect(78, 300, 564, 10, 5);
     overlay.add(panel);
 
     const kicker = this.add
-      .text(360, 416, 'CAMPFIRE', {
+      .text(360, 340, 'CAMPFIRE', {
         fontFamily: FONT,
         fontSize: '13px',
         color: hex(0xbfd2dd),
@@ -1063,7 +1263,7 @@ export default class ClimbScene extends Phaser.Scene {
       .setResolution(2);
 
     const title = this.add
-      .text(360, 448, biome.name.toUpperCase(), {
+      .text(360, 372, biome.name.toUpperCase(), {
         fontFamily: SERIF,
         fontSize: '44px',
         fontStyle: 'bold',
@@ -1075,36 +1275,40 @@ export default class ClimbScene extends Phaser.Scene {
       .setResolution(2);
 
     const body = this.add
-      .text(360, 536, `Altitude ${alt} m\n\nHealth restored.\nProgress saved — continue from here later.`, {
+      .text(360, 430, `Altitude ${alt} m · Health restored · Progress saved`, {
         fontFamily: FONT,
-        fontSize: '18px',
+        fontSize: '14px',
         color: hex(0xd8e6ee),
         align: 'center',
-        lineSpacing: 8,
       })
       .setOrigin(0.5)
       .setResolution(2);
 
-    const fireGlow = this.add
-      .image(360, 676, 'glow')
-      .setTint(0xff9a45)
-      .setScale(1.05)
-      .setAlpha(0.42);
-    const fire = this.add.graphics();
-    fire.lineStyle(9, 0x4a3524, 1);
-    fire.lineBetween(332, 694, 388, 684);
-    fire.lineBetween(332, 684, 388, 696);
-    fire.fillStyle(0xff6b35, 1);
-    fire.fillTriangle(342, 688, 360, 626, 378, 688);
-    fire.fillStyle(0xffb347, 1);
-    fire.fillTriangle(350, 688, 361, 646, 372, 688);
-    fire.fillStyle(0xffe08a, 1);
-    fire.fillCircle(361, 676, 7);
+    const gearSummary = this.add
+      .text(360, 500, this.campGearText(), {
+        fontFamily: FONT,
+        fontSize: '12px',
+        color: hex(0x9fb5c4),
+        align: 'center',
+        wordWrap: { width: 480 },
+      })
+      .setOrigin(0.5)
+      .setResolution(2)
+      .setAlpha(0.85);
+    this.campGearSummary = gearSummary;
 
-    const btn = makeButton(
+    const loadoutBtn = makeButton(
       this,
       360,
-      792,
+      620,
+      'LOADOUT',
+      () => this.openLoadout(),
+      { primary: false, width: 380, height: 60, fontSize: 20 }
+    );
+    const climbBtn = makeButton(
+      this,
+      360,
+      730,
       'CLIMB ON',
       () => {
         sfx.click();
@@ -1112,11 +1316,12 @@ export default class ClimbScene extends Phaser.Scene {
         this.overlay = undefined;
         this.overlayOpen = false;
         this.frozen = false;
+        this.campGearSummary = undefined;
       },
-      { primary: true, width: 300, height: 76 }
+      { primary: true, width: 380, height: 74 }
     );
 
-    overlay.add([kicker, title, body, fireGlow, fire, btn]);
+    overlay.add([kicker, title, body, gearSummary, loadoutBtn, climbBtn]);
     this.overlay = overlay;
     sfx.camp();
     this.cameras.main.flash(220, 255, 220, 150, false);
@@ -1139,6 +1344,7 @@ export default class ClimbScene extends Phaser.Scene {
     const dim = this.add
       .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x05090d, 0.66)
       .setOrigin(0)
+      .setScrollFactor(0)
       .setInteractive();
     overlay.add(dim);
 
@@ -1253,6 +1459,7 @@ export default class ClimbScene extends Phaser.Scene {
     const dim = this.add
       .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x05090d, 0.72)
       .setOrigin(0)
+      .setScrollFactor(0)
       .setInteractive();
     overlay.add(dim);
 
@@ -1367,16 +1574,20 @@ export default class ClimbScene extends Phaser.Scene {
     if (len > 4) {
       const ux = -this.pullX / len;
       const uy = -this.pullY / len;
-      const speed = power * MAX_LAUNCH_SPEED * this.selectedGoat.power;
+      const speed = power * MAX_LAUNCH_SPEED * this.mods.launch;
       const vx = ux * speed;
       const vy = uy * speed;
 
       // Short trajectory preview — deliberately not the whole arc.
-      for (let i = 0; i < 26; i += 1) {
+      const previewWind = this.mods.windPreview
+        ? this.currentWindX() * (1 - this.mods.windResist)
+        : 0;
+      const steps = Math.round(26 * this.mods.preview);
+      for (let i = 0; i < steps; i += 1) {
         const t = i * 0.028;
-        const x = this.goat.x + vx * t;
+        const x = this.goat.x + vx * t + 0.5 * previewWind * t * t;
         const y = this.goat.y + vy * t + 0.5 * GRAVITY * t * t;
-        const a = 0.68 * (1 - i / 27);
+        const a = 0.68 * (1 - i / (steps + 1));
         g.fillStyle(0xfff3d0, a);
         g.fillCircle(x, y, Math.max(1.8, 5.2 - i * 0.13));
       }

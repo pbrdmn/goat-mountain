@@ -2,10 +2,13 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import { BIOMES } from '../data/biomes';
 import { GOATS, getGoat, type GoatDef } from '../data/goats';
+import { gearLook } from '../data/gear';
 import { Backdrop } from '../objects/Backdrop';
 import { Goat } from '../objects/Goat';
+import { activeSetBonuses } from '../systems/Modifiers';
 import { SaveData } from '../systems/SaveData';
 import { makeButton } from '../ui/Button';
+import { LoadoutPanel } from '../ui/LoadoutPanel';
 import { sfx } from '../util/audio';
 
 const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
@@ -16,6 +19,7 @@ export default class BaseCampScene extends Phaser.Scene {
   private save = SaveData.load();
   private backdrop!: Backdrop;
   private goat!: Goat;
+  private gearSummary?: Phaser.GameObjects.Text;
 
   constructor() {
     super('BaseCampScene');
@@ -28,7 +32,7 @@ export default class BaseCampScene extends Phaser.Scene {
     this.backdrop = new Backdrop(this, biome);
     this.drawForeground();
     const selected = getGoat(this.save.goatId);
-    this.goat = new Goat(this, 505, 1042, selected.scarf);
+    this.goat = new Goat(this, 505, 1042, selected.scarf, gearLook(this.save.equipped));
     this.goat.face(-1);
     this.drawTitle();
     this.drawGoatRoster();
@@ -236,7 +240,7 @@ export default class BaseCampScene extends Phaser.Scene {
       const x = 360 + (i - (GOATS.length - 1) / 2) * 100;
       const unlocked = def.rescueAtM === null || this.save.rescued.includes(def.id);
       const isSelected = def.id === this.save.goatId;
-      const chip = this.add.container(x, 432);
+      const chip = this.add.container(x, 432).setScrollFactor(0);
 
       const g = this.add.graphics();
       g.fillStyle(isSelected ? 0x1a2b3a : 0x0e1a24, 0.95);
@@ -327,7 +331,43 @@ export default class BaseCampScene extends Phaser.Scene {
       .setAlpha(0.8);
     box.add(tagline);
 
+    const bonuses = activeSetBonuses(this.save);
+    const gearText = bonuses.length
+      ? `GEAR · ${bonuses.map((b) => `${b.name} ${b.pieces}/3`).join(' · ')}`
+      : 'GEAR · no set bonus';
+    this.gearSummary = this.add
+      .text(360, 552, gearText, {
+        fontFamily: FONT,
+        fontSize: '10px',
+        color: hex(0x8fa6b5),
+        letterSpacing: 2,
+        stroke: '#0a131c',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setResolution(2)
+      .setAlpha(0.8);
+    box.add(this.gearSummary);
+
     this.tweens.add({ targets: box, alpha: 1, duration: 600, delay: 300 });
+  }
+
+  private updateGearSummary(): void {
+    const bonuses = activeSetBonuses(this.save);
+    const text = bonuses.length
+      ? `GEAR · ${bonuses.map((b) => `${b.name} ${b.pieces}/3`).join(' · ')}`
+      : 'GEAR · no set bonus';
+    this.gearSummary?.setText(text);
+  }
+
+  private openLoadout(): void {
+    sfx.click();
+    new LoadoutPanel(this, this.save, {
+      onChange: () => {
+        this.updateGearSummary();
+        this.goat.setLook(gearLook(this.save.equipped));
+      },
+    });
   }
 
   private showGoatHint(def: GoatDef): void {
@@ -356,7 +396,8 @@ export default class BaseCampScene extends Phaser.Scene {
     });
   }
 
-  private drawStats(): void {    const best = Math.round(this.save.bestAltitude);
+  private drawStats(): void {
+    const best = Math.round(this.save.bestAltitude);
     const bestText = this.add
       .text(360, 646, `BEST CLIMB · ${best} m`, {
         fontFamily: FONT,
@@ -389,6 +430,14 @@ export default class BaseCampScene extends Phaser.Scene {
   private drawButtons(): void {
     const cp = this.save.checkpoint;
     const buttons: Phaser.GameObjects.Container[] = [];
+
+    const loadout = makeButton(this, 360, 720, 'LOADOUT', () => this.openLoadout(), {
+      primary: false,
+      width: 260,
+      height: 52,
+      fontSize: 18,
+    });
+    buttons.push(loadout);
 
     if (cp) {
       const cont = makeButton(this, 360, 800, 'CONTINUE', () => this.startClimb('continue'), {
@@ -508,7 +557,7 @@ export default class BaseCampScene extends Phaser.Scene {
     });
 
     this.add
-      .text(360, GAME_HEIGHT - 16, 'v0.1.1', {
+      .text(360, GAME_HEIGHT - 16, 'v0.2.0', {
         fontFamily: FONT,
         fontSize: '10px',
         color: hex(0x8fa6b5),

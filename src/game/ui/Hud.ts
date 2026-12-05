@@ -40,6 +40,8 @@ export class Hud {
   private biomeText: Phaser.GameObjects.Text;
   private campText: Phaser.GameObjects.Text;
   private flowText: Phaser.GameObjects.Text;
+  private windText: Phaser.GameObjects.Text;
+  private glideText: Phaser.GameObjects.Text;
   private healthGfx: Phaser.GameObjects.Graphics;
   private healthText: Phaser.GameObjects.Text;
   private hintBox: Phaser.GameObjects.Container;
@@ -49,11 +51,14 @@ export class Hud {
   private bannerSub: Phaser.GameObjects.Text;
   private damageFlash: Phaser.GameObjects.Rectangle;
   private soundText: Phaser.GameObjects.Text;
+  private upgradeBox?: Phaser.GameObjects.Container;
 
   private lastAlt = -1;
   private lastBest = -1;
   private lastHealth = -1;
   private lastFlow = -1;
+  private lastWindLabel = '';
+  private maxHealth = MAX_HEALTH;
 
   constructor(scene: Phaser.Scene, soundOn: boolean) {
     this.scene = scene;
@@ -99,6 +104,18 @@ export class Hud {
     this.flowText = this.makeText(360, 108, '', 18, 0xffe9a8, {
       bold: true,
       letterSpacing: 2,
+      originX: 0.5,
+      originY: 0,
+    }).setAlpha(0);
+
+    this.windText = this.makeText(360, 168, '', 12, 0xbfd2dd, {
+      letterSpacing: 1.5,
+      originX: 0.5,
+      originY: 0,
+    }).setAlpha(0);
+
+    this.glideText = this.makeText(360, 194, 'GLIDING', 11, 0xd8d0ff, {
+      letterSpacing: 4,
       originX: 0.5,
       originY: 0,
     }).setAlpha(0);
@@ -209,10 +226,99 @@ export class Hud {
   }
 
   setHealth(value: number): void {
-    const v = Math.max(0, Math.min(MAX_HEALTH, value));
+    const v = Math.max(0, Math.min(this.maxHealth, value));
     if (Math.round(v) === this.lastHealth) return;
     this.lastHealth = Math.round(v);
     this.drawHealth(v);
+  }
+
+  setMaxHealth(value: number): void {
+    const next = Math.max(1, Math.round(value));
+    if (next === this.maxHealth) return;
+    this.maxHealth = next;
+    const v = Math.max(0, Math.min(this.maxHealth, this.lastHealth >= 0 ? this.lastHealth : value));
+    this.lastHealth = Math.round(v);
+    this.drawHealth(v);
+  }
+
+  setWind(windX: number): void {
+    const abs = Math.abs(windX);
+    if (abs < 4) {
+      if (this.lastWindLabel) {
+        this.lastWindLabel = '';
+        this.windText.setAlpha(0);
+      }
+      return;
+    }
+    const label = `WIND ${windX > 0 ? '→' : '←'} ${Math.round(abs)}`;
+    if (label !== this.lastWindLabel) {
+      this.lastWindLabel = label;
+      this.windText.setText(label);
+      this.windText.setAlpha(0.8);
+    }
+  }
+
+  setGliding(on: boolean): void {
+    const alpha = on ? 0.85 : 0;
+    if (this.glideText.alpha !== alpha) this.glideText.setAlpha(alpha);
+  }
+
+  showUpgrade(name: string, detail: string, kickerText = 'NEW UPGRADE'): void {
+    if (this.upgradeBox) this.upgradeBox.destroy();
+    const scene = this.scene;
+    const box = scene.add
+      .container(360, 240)
+      .setScrollFactor(0)
+      .setDepth(1300)
+      .setAlpha(0);
+
+    const bg = scene.add.graphics();
+    bg.fillStyle(0x0b1420, 0.95);
+    bg.fillRoundedRect(-220, -46, 440, 92, 16);
+    bg.lineStyle(2, 0xffe9a8, 0.55);
+    bg.strokeRoundedRect(-220, -46, 440, 92, 16);
+    const kicker = scene.add
+      .text(0, -22, kickerText, {
+        fontFamily: FONT,
+        fontSize: '11px',
+        color: '#ffe9a8',
+        letterSpacing: 4,
+      })
+      .setOrigin(0.5)
+      .setResolution(2);
+    const title = scene.add
+      .text(0, 3, name, {
+        fontFamily: SERIF,
+        fontSize: '23px',
+        fontStyle: 'bold',
+        color: '#f5efe2',
+      })
+      .setOrigin(0.5)
+      .setResolution(2);
+    const sub = scene.add
+      .text(0, 31, detail, {
+        fontFamily: FONT,
+        fontSize: '11px',
+        color: '#bfd2dd',
+      })
+      .setOrigin(0.5)
+      .setResolution(2);
+    box.add([bg, kicker, title, sub]);
+
+    this.upgradeBox = box;
+    scene.tweens.add({
+      targets: box,
+      alpha: 1,
+      y: 250,
+      duration: 220,
+      hold: 1500,
+      yoyo: true,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        box.destroy();
+        if (this.upgradeBox === box) this.upgradeBox = undefined;
+      },
+    });
   }
 
   setFlow(streak: number): void {
@@ -318,7 +424,7 @@ export class Hud {
     const y = 66;
     const w = 200;
     const h = 18;
-    const ratio = value / MAX_HEALTH;
+    const ratio = value / this.maxHealth;
 
     this.healthGfx.clear();
     this.healthGfx.fillStyle(0x000000, 0.35);

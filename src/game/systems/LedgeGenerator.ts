@@ -8,6 +8,7 @@ import {
   WORLD_RIGHT,
 } from '../constants';
 import { BIOMES, biomeAtAltitude } from '../data/biomes';
+import { CACHE_TARGETS } from '../data/gear';
 import { RESCUE_GOATS } from '../data/goats';
 import type { LedgeDef, LedgeType } from '../types';
 import { isReachable } from '../util/ballistics';
@@ -29,6 +30,7 @@ export class LedgeGenerator {
   private nextCampIndex = 1;
   private campsPlaced = 0;
   private nextRescueIndex = 0;
+  private nextCacheIndex = 0;
 
   constructor(seed: number) {
     this.rng = new RNG(seed);
@@ -124,6 +126,7 @@ export class LedgeGenerator {
       this.nextCampIndex <= BIOMES.length - 1 && nextAltM >= boundary;
     let campIndex: number | undefined;
     let rescueId: string | undefined;
+    let cacheId: string | undefined;
 
     if (placeCamp) {
       width = 300;
@@ -138,6 +141,14 @@ export class LedgeGenerator {
         this.nextRescueIndex += 1;
         width = Math.max(width, 240);
         x = clamp(x, WORLD_LEFT + width / 2, WORLD_RIGHT - width / 2);
+      } else {
+        const cache = CACHE_TARGETS[this.nextCacheIndex];
+        if (cache && nextAltM >= cache.altitude) {
+          cacheId = cache.itemId;
+          this.nextCacheIndex += 1;
+          width = Math.max(width, 220);
+          x = clamp(x, WORLD_LEFT + width / 2, WORLD_RIGHT - width / 2);
+        }
       }
     }
 
@@ -178,6 +189,9 @@ export class LedgeGenerator {
     } else if (rescueId) {
       candidate.type = 'rescue';
       candidate.rescueId = rescueId;
+    } else if (cacheId) {
+      candidate.type = 'cache';
+      candidate.cacheId = cacheId;
     } else if (this.ledges.length < 6) {
       candidate.type = 'normal';
     } else {
