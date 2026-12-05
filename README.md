@@ -16,10 +16,11 @@ snow, and the thin air of the Needles.
 - **Tap as you land** for a PERFECT landing: no skid, a small heal, and Flow.
 - Missing a ledge hurts. Longer falls hurt a lot more. Camps restore you fully.
 - Reach a **camp** at a biome boundary to save your run, heal, and continue later.
-- Find **lost goats** stranded on the mountain. Rescuing one unlocks it at Base Camp,
-  where each goat's launch power and hoof-grip change how the climb feels.
+- Find **goats trapped in cages**. Landing on the ledge shatters the cage, the freed
+  goat leaps down the mountain, and it becomes selectable at Base Camp. Each goat's
+  launch power and hoof-grip change how the climb feels.
 
-## Current build (v0.1)
+## Current build (v0.1.1)
 
 Implemented:
 
@@ -28,13 +29,18 @@ Implemented:
 - Auto-landing + optional tap-timed perfect landings (heal + Flow streak)
 - Fall damage scaled by fall distance, health, wipeouts
 - Deterministic, always-reachable procedural ledges
-- Six-biome ladder with biome-specific skies, ledges, and weather
+- Six-biome ladder with a longer 4,400 m climb to The Crown and a per-biome
+  difficulty ramp
 - Ledge types: normal, crumbling, moving, icy, camp, rescue
 - Camps as save points: **Continue** from the last camp, with a seeded route
 - Six goats with power/grip differences; rescue Pip, Boulder, Nimbus, Zephyr, Ibex
+  from cages (the cage collapses, the freed goat leaps down the mountain, and the
+  ledge keeps a freed marker on later runs)
 - Base Camp roster with goat selection and save reset
 - Generated WebAudio ambience and SFX (no audio assets)
 - PWA: installable, offline after first load, portrait standalone display
+- Fixed button and goat-chip hit areas so the full control is tappable
+- Windowed ledge rendering so high camps only draw ledges near the camera
 
 Next up:
 
@@ -80,8 +86,9 @@ The repo is ready for Netlify:
 
 Only active with `?debug=1`:
 
-- `?debug=1&camp=1` — start on the first camp (Pine Ridge, ~159 m)
-- `?debug=1&camp=4` — start in the Snow biome camp
+- `?debug=1&camp=1` — start on the first camp (Pine Ridge, ~200 m)
+- `?debug=1&camp=3` — start in the Frostline camp
+- `?debug=1&camp=5` — start at The Crown camp
 - The page exposes `window.__goat` with `state()`, `teleport(m)`, `toType(type)`,
   `rescueGoat(id)`, `openCamp(index)`, `hurt(n)`, and `kill()` for testing.
 

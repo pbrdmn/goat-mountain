@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { BIOME_BY_ID } from '../data/biomes';
-import { GOAT_BY_ID } from '../data/goats';
 import type { LedgeDef } from '../types';
 
 /**
@@ -76,35 +75,7 @@ export function createLedgeView(scene: Phaser.Scene, def: LedgeDef): Phaser.Game
   }
 
   if (def.type === 'rescue') {
-    const stranded = def.rescueId ? GOAT_BY_ID[def.rescueId] : undefined;
-    const scarf = stranded?.scarf ?? 0xc9524f;
-
-    // A little cairn at one end.
-    const cairnX = -w / 2 + 30;
-    g.fillStyle(0x3b3a38, 1);
-    g.fillEllipse(cairnX, -2, 26, 10);
-    g.fillEllipse(cairnX, -9, 18, 8);
-    g.fillEllipse(cairnX, -15, 10, 7);
-
-    // A stranded goat at the other.
-    const cx = w / 2 - 46;
-    g.fillStyle(0xf2e9d8, 1);
-    g.fillEllipse(cx, -16, 26, 17);
-    g.fillEllipse(cx + 12, -25, 16, 14);
-    g.lineStyle(3, 0xe8d9b8, 1);
-    g.lineBetween(cx + 8, -31, cx + 4, -39);
-    g.lineBetween(cx + 16, -31, cx + 20, -39);
-    g.fillStyle(scarf, 1);
-    g.fillTriangle(cx - 4, -14, cx + 10, -10, cx - 3, -6);
-    g.fillStyle(0x1a2229, 1);
-    g.fillCircle(cx + 17, -25, 1.8);
-
-    // Help bubble.
-    g.fillStyle(0xffffff, 0.92);
-    g.fillCircle(cx + 28, -46, 10);
-    g.fillStyle(0x2c2823, 1);
-    g.fillRect(cx + 26.5, -51, 3, 7);
-    g.fillCircle(cx + 28, -41, 1.8);
+    // The cage marker is a separate, animatable object.
   }
 
   if (def.type === 'crumbly') {

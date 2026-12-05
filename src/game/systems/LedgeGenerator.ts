@@ -93,7 +93,18 @@ export class LedgeGenerator {
   private generateNext(): void {
     const prev = this.highest;
     const prevAltM = -prev.topY / PPM;
-    const difficulty = clamp((prevAltM - 20) / 900, 0, 1);
+    const prevBiome = biomeAtAltitude(prevAltM);
+    const prevBiomeIndex = BIOMES.indexOf(prevBiome);
+    const prevBiomeSpan = prevBiome.endM - prevBiome.startM;
+    const prevBiomeProgress =
+      Number.isFinite(prevBiomeSpan) && prevBiomeSpan > 0
+        ? clamp((prevAltM - prevBiome.startM) / prevBiomeSpan, 0, 1)
+        : 0;
+    const difficulty = clamp(
+      (prevBiomeIndex + prevBiomeProgress) / (BIOMES.length - 1),
+      0,
+      1
+    );
 
     const boundary =
       this.nextCampIndex <= BIOMES.length - 1 ? BIOMES[this.nextCampIndex - 1].endM : Infinity;
@@ -125,7 +136,7 @@ export class LedgeGenerator {
       if (rescue && nextAltM >= rescue.rescueAtM) {
         rescueId = rescue.id;
         this.nextRescueIndex += 1;
-        width = Math.max(width, 156);
+        width = Math.max(width, 240);
         x = clamp(x, WORLD_LEFT + width / 2, WORLD_RIGHT - width / 2);
       }
     }

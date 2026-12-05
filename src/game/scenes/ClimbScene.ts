@@ -21,6 +21,7 @@ import { DEFAULT_GOAT, GOAT_BY_ID, type GoatDef } from '../data/goats';
 import { Backdrop } from '../objects/Backdrop';
 import { Goat } from '../objects/Goat';
 import { createLedgeView } from '../objects/ledgeView';
+import { createRescueCage, type RescueCage } from '../objects/rescueCage';
 import { LedgeGenerator } from '../systems/LedgeGenerator';
 import { SaveData, type SaveState } from '../systems/SaveData';
 import type { LedgeDef } from '../types';
@@ -46,7 +47,6 @@ export default class ClimbScene extends Phaser.Scene {
 
   private gen!: LedgeGenerator;
   private ledgeViews = new Map<number, Phaser.GameObjects.Graphics>();
-  private renderedCount = 0;
 
   private backdrop!: Backdrop;
   private goat!: Goat;
@@ -88,8 +88,8 @@ export default class ClimbScene extends Phaser.Scene {
   private overlay?: Phaser.GameObjects.Container;
   private campTriggerAt = -1;
   private campLedge: LedgeDef | null = null;
-  private rescueTriggerAt = -1;
-  private rescueLedge: LedgeDef | null = null;
+  private rescueCinematic = false;
+  private rescueCages = new Map<number, RescueCage>();
   private selectedGoat: GoatDef = DEFAULT_GOAT;
 
   private gameOver = false;
@@ -129,8 +129,8 @@ export default class ClimbScene extends Phaser.Scene {
     this.overlay = undefined;
     this.campTriggerAt = -1;
     this.campLedge = null;
-    this.rescueTriggerAt = -1;
-    this.rescueLedge = null;
+    this.rescueCinematic = false;
+    this.rescueCages = new Map();
     this.selectedGoat = DEFAULT_GOAT;
     this.gameOver = false;
     this.firstLaunch = false;
@@ -138,7 +138,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.lastBestSave = 0;
     this.camY = 0;
     this.ledgeViews = new Map();
-    this.renderedCount = 0;
     this.biomeId = '';
     this.startCampIndex = 0;
     this.fromCamp = false;
@@ -177,7 +176,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.selectedGoat = GOAT_BY_ID[this.save.goatId] ?? DEFAULT_GOAT;
 
     this.backdrop = new Backdrop(this, biomeAtAltitude(-start.topY / PPM));
-    this.syncLedgeViews();
 
     this.trailGfx = this.add.graphics().setDepth(8);
     this.aimGfx = this.add.graphics().setDepth(20);
@@ -210,6 +208,9 @@ export default class ClimbScene extends Phaser.Scene {
     this.cameras.main.scrollX = 0;
     this.cameras.main.scrollY = this.camY;
     this.cameras.main.fadeIn(220, 11, 17, 24);
+
+    this.syncRescueCages();
+    this.syncVisibleLedges();
 
     this.input.on('pointerdown', this.onPointerDown, this);
     this.input.on('pointermove', this.onPointerMove, this);
@@ -262,8 +263,11 @@ export default class ClimbScene extends Phaser.Scene {
         frozen: scene.frozen,
         gameOver: scene.gameOver,
         overlayOpen: scene.overlayOpen,
+        rescueCinematic: scene.rescueCinematic,
         biome: scene.biomeId,
         ledges: scene.gen.ledges.length,
+        viewCount: scene.ledgeViews.size,
+        fps: Math.round(scene.game.loop.actualFps),
         camY: scene.cameras.main.scrollY,
         goat: scene.selectedGoat.id,
         rescued: [...scene.save.rescued],
@@ -337,8 +341,6 @@ export default class ClimbScene extends Phaser.Scene {
         if (type === 'crumbly') best.crumbleT = 0.65;
         if (type === 'rescue') {
           scene.registerRescue(best);
-          scene.rescueLedge = best;
-          scene.rescueTriggerAt = scene.realTime + 0.35;
         }
         return true;
       },
@@ -355,8 +357,20 @@ export default class ClimbScene extends Phaser.Scene {
         scene.camY = l.topY - GAME_HEIGHT * CAMERA_ANCHOR;
         scene.cameras.main.scrollY = scene.camY;
         scene.registerRescue(l);
-        scene.rescueLedge = l;
-        scene.rescueTriggerAt = scene.realTime + 0.35;
+        return true;
+      },
+      toRescue: (id: string) => {
+        const l = scene.gen.ledges.find((x) => x.rescueId === id && !x.broken);
+        if (!l) return false;
+        scene.goat.x = l.x;
+        scene.goat.y = l.topY;
+        scene.goat.grounded = true;
+        scene.goat.vx = 0;
+        scene.goat.vy = 0;
+        scene.currentLedge = l;
+        scene.fallApexY = l.topY;
+        scene.camY = l.topY - GAME_HEIGHT * CAMERA_ANCHOR;
+        scene.cameras.main.scrollY = scene.camY;
         return true;
       },
       kill: () => scene.die(),
@@ -413,7 +427,8 @@ export default class ClimbScene extends Phaser.Scene {
 
     const before = this.gen.ledges.length;
     this.gen.ensureAhead(this.goat.y);
-    if (this.gen.ledges.length !== before) this.syncLedgeViews();
+    if (this.gen.ledges.length !== before) this.syncRescueCages();
+    this.syncVisibleLedges();
 
     this.animateCrumblyViews();
 
@@ -427,19 +442,6 @@ export default class ClimbScene extends Phaser.Scene {
       this.campTriggerAt = -1;
       if (this.currentLedge === this.campLedge && this.campLedge) {
         this.openCampOverlay(this.campLedge);
-      }
-    }
-
-    if (
-      this.rescueTriggerAt > 0 &&
-      this.realTime >= this.rescueTriggerAt &&
-      !this.aiming &&
-      !this.overlayOpen &&
-      !this.gameOver
-    ) {
-      this.rescueTriggerAt = -1;
-      if (this.currentLedge === this.rescueLedge && this.rescueLedge) {
-        this.openRescueOverlay(this.rescueLedge);
       }
     }
   }
@@ -500,13 +502,42 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.setCamp(`NEXT CAMP · ${d} m`);
   }
 
-  private syncLedgeViews(): void {
-    for (let i = this.renderedCount; i < this.gen.ledges.length; i += 1) {
-      const def = this.gen.ledges[i];
-      const view = createLedgeView(this, def);
-      this.ledgeViews.set(def.id, view);
+  private syncRescueCages(): void {
+    for (const def of this.gen.ledges) {
+      if (def.type !== 'rescue' || !def.rescueId || this.rescueCages.has(def.id)) continue;
+      this.rescueCages.set(
+        def.id,
+        createRescueCage(this, def, this.save.rescued.includes(def.rescueId))
+      );
     }
-    this.renderedCount = this.gen.ledges.length;
+  }
+
+  /**
+   * Ledge geometry lives in the generator, but Graphics views only exist near
+   * the camera. At the Crown that keeps ~20 live Graphics instead of ~300.
+   */
+  private syncVisibleLedges(): void {
+    const top = this.cameras.main.scrollY - 700;
+    const bottom = this.cameras.main.scrollY + GAME_HEIGHT + 700;
+
+    for (const def of this.gen.ledges) {
+      const inRange = def.topY >= top && def.topY <= bottom;
+      const view = this.ledgeViews.get(def.id);
+
+      if (!inRange) {
+        if (view) {
+          this.tweens.killTweensOf(view);
+          view.destroy();
+          this.ledgeViews.delete(def.id);
+        }
+        continue;
+      }
+
+      if (def.broken) continue;
+      if (!view) {
+        this.ledgeViews.set(def.id, createLedgeView(this, def));
+      }
+    }
   }
 
   private animateCrumblyViews(): void {
@@ -530,7 +561,7 @@ export default class ClimbScene extends Phaser.Scene {
     pointer: Phaser.Input.Pointer,
     currentlyOver: Phaser.GameObjects.GameObject[]
   ): void {
-    if (this.overlayOpen || this.gameOver) return;
+    if (this.overlayOpen || this.gameOver || this.rescueCinematic) return;
     if (currentlyOver && currentlyOver.length > 0) return;
 
     sfx.unlock();
@@ -584,7 +615,7 @@ export default class ClimbScene extends Phaser.Scene {
   }
 
   private beginAim(x: number, y: number): void {
-    if (this.overlayOpen || this.gameOver || !this.goat.grounded) return;
+    if (this.overlayOpen || this.gameOver || this.rescueCinematic || !this.goat.grounded) return;
     this.aiming = true;
     this.frozen = true;
     this.accumulator = 0;
@@ -649,8 +680,6 @@ export default class ClimbScene extends Phaser.Scene {
 
     this.campTriggerAt = -1;
     this.campLedge = null;
-    this.rescueTriggerAt = -1;
-    this.rescueLedge = null;
     this.lastTapAt = -999999;
     this.perfectAwarded = false;
 
@@ -836,11 +865,9 @@ export default class ClimbScene extends Phaser.Scene {
       !this.save.rescued.includes(ledge.rescueId)
     ) {
       this.registerRescue(ledge);
-      this.rescueLedge = ledge;
-      this.rescueTriggerAt = this.realTime + 0.75;
     }
 
-    if (this.pointerDown) {
+    if (!this.rescueCinematic && this.pointerDown) {
       this.beginAim(this.pointerX, this.pointerY);
     }
 
@@ -916,11 +943,43 @@ export default class ClimbScene extends Phaser.Scene {
 
   private registerRescue(ledge: LedgeDef): void {
     if (!ledge.rescueId) return;
+    const isNew = !this.save.rescued.includes(ledge.rescueId);
     ledge.rescueUsed = true;
-    if (!this.save.rescued.includes(ledge.rescueId)) {
-      this.save.rescued.push(ledge.rescueId);
-    }
+    if (!isNew) return;
+
+    this.save.rescued.push(ledge.rescueId);
     SaveData.write(this.save);
+    this.startRescueSequence(ledge);
+  }
+
+  private startRescueSequence(ledge: LedgeDef): void {
+    if (this.rescueCinematic || this.overlayOpen || this.gameOver) return;
+
+    this.cancelAim();
+    this.aiming = false;
+    this.pointerDown = false;
+    this.rescueCinematic = true;
+    this.frozen = true;
+    this.campTriggerAt = -1;
+    this.campLedge = null;
+    this.backdrop.setPaused(true);
+    this.hud.hideHint();
+    this.hud.hideBanner();
+
+    const cage = this.rescueCages.get(ledge.id);
+    sfx.cage();
+    this.cameras.main.shake(160, 0.004);
+    this.time.delayedCall(60, () => cage?.collapse());
+    this.time.delayedCall(380, () => {
+      cage?.releaseGoat();
+      sfx.bleat();
+      this.dust(ledge.x, ledge.topY - 24, 0xfff3d0, 20, 160, 10);
+    });
+    this.time.delayedCall(1600, () => {
+      this.rescueCinematic = false;
+      this.backdrop.setPaused(false);
+      this.openRescueOverlay(ledge);
+    });
   }
 
   private die(): void {
@@ -1093,7 +1152,7 @@ export default class ClimbScene extends Phaser.Scene {
     overlay.add(panel);
 
     const kicker = this.add
-      .text(360, 398, 'LOST GOAT FOUND', {
+      .text(360, 398, 'CAGE UNLOCKED', {
         fontFamily: FONT,
         fontSize: '13px',
         color: hex(0xbfd2dd),
@@ -1172,6 +1231,7 @@ export default class ClimbScene extends Phaser.Scene {
         this.overlay = undefined;
         this.overlayOpen = false;
         this.frozen = false;
+        this.backdrop.setPaused(false);
       },
       { primary: true, width: 400, height: 76 }
     );

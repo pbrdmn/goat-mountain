@@ -284,9 +284,9 @@ export default class BaseCampScene extends Phaser.Scene {
         chip.add(sub);
       }
 
-      chip.setSize(84, 112);
+      chip.setSize(84, 132);
       chip.setInteractive(
-        new Phaser.Geom.Rectangle(-42, -40, 84, 112),
+        new Phaser.Geom.Rectangle(0, 0, 84, 132),
         Phaser.Geom.Rectangle.Contains
       );
       chip.on('pointerup', () => {
@@ -508,7 +508,7 @@ export default class BaseCampScene extends Phaser.Scene {
     });
 
     this.add
-      .text(360, GAME_HEIGHT - 16, 'v0.1', {
+      .text(360, GAME_HEIGHT - 16, 'v0.1.1', {
         fontFamily: FONT,
         fontSize: '10px',
         color: hex(0x8fa6b5),

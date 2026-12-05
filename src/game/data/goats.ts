@@ -32,7 +32,7 @@ export const GOATS: GoatDef[] = [
     power: 1.08,
     grip: 0.93,
     scarf: 0x4f9ec9,
-    rescueAtM: 250,
+    rescueAtM: 500,
   },
   {
     id: 'boulder',
@@ -42,7 +42,7 @@ export const GOATS: GoatDef[] = [
     power: 1.15,
     grip: 0.88,
     scarf: 0x8a6a4f,
-    rescueAtM: 650,
+    rescueAtM: 1250,
   },
   {
     id: 'nimbus',
@@ -52,7 +52,7 @@ export const GOATS: GoatDef[] = [
     power: 0.96,
     grip: 1.12,
     scarf: 0xb08ad6,
-    rescueAtM: 1100,
+    rescueAtM: 2300,
   },
   {
     id: 'zephyr',
@@ -62,7 +62,7 @@ export const GOATS: GoatDef[] = [
     power: 1.02,
     grip: 1.02,
     scarf: 0x6fbf9a,
-    rescueAtM: 1600,
+    rescueAtM: 3650,
   },
   {
     id: 'ibex',
@@ -72,7 +72,7 @@ export const GOATS: GoatDef[] = [
     power: 1,
     grip: 1.3,
     scarf: 0xd8a34f,
-    rescueAtM: 2100,
+    rescueAtM: 4650,
   },
 ];
 
