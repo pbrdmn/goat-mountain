@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { getSkin, MANIFEST } from '../assets';
+import { assetStatus } from '../assets/status';
 import { GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import { BIOMES } from '../data/biomes';
 import { GOATS, getGoat, type GoatDef } from '../data/goats';
@@ -15,11 +17,25 @@ const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
 const SERIF = 'Georgia, "Times New Roman", serif';
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 
+interface RosterChip {
+  def: GoatDef;
+  unlocked: boolean;
+  bg: Phaser.GameObjects.Image;
+  portrait: Phaser.GameObjects.Image;
+  name: Phaser.GameObjects.Text;
+  sub?: Phaser.GameObjects.Text;
+}
+
 export default class BaseCampScene extends Phaser.Scene {
   private save = SaveData.load();
   private backdrop!: Backdrop;
   private goat!: Goat;
+  private selectedGoat!: GoatDef;
   private gearSummary?: Phaser.GameObjects.Text;
+  private goatTagline?: Phaser.GameObjects.Text;
+  private goatStats?: Phaser.GameObjects.Text;
+  private goatBlurb?: Phaser.GameObjects.Text;
+  private rosterChips: RosterChip[] = [];
 
   constructor() {
     super('BaseCampScene');
@@ -31,14 +47,31 @@ export default class BaseCampScene extends Phaser.Scene {
 
     this.backdrop = new Backdrop(this, biome);
     this.drawForeground();
-    const selected = getGoat(this.save.goatId);
-    this.goat = new Goat(this, 505, 1042, selected.scarf, gearLook(this.save.equipped));
-    this.goat.face(-1);
+    this.selectedGoat = getGoat(this.save.goatId);
+    this.goat = new Goat(this, 300, 1044, this.selectedGoat.id, gearLook(this.save.equipped));
+    this.goat.face(1);
     this.drawTitle();
     this.drawGoatRoster();
     this.drawStats();
     this.drawButtons();
     this.drawFooter();
+
+    if (assetStatus.failed.length) {
+      this.add
+        .text(360, 1210, 'Some artwork is missing — painted placeholders are in use.', {
+          fontFamily: FONT,
+          fontSize: '11px',
+          color: hex(0xffb4b4),
+          align: 'center',
+          letterSpacing: 1,
+          stroke: '#0a131c',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5)
+        .setDepth(200)
+        .setResolution(2)
+        .setAlpha(0.8);
+    }
 
     this.input.once('pointerdown', () => {
       sfx.unlock();
@@ -62,78 +95,68 @@ export default class BaseCampScene extends Phaser.Scene {
   }
 
   private drawForeground(): void {
-    const g = this.add.graphics().setDepth(-40);
+    // Painted camp clearing (its own raster layer).
+    this.add
+      .image(360, GAME_HEIGHT, 'camp-ground')
+      .setOrigin(0.5, 1)
+      .setDisplaySize(GAME_WIDTH, 360)
+      .setDepth(-40);
 
-    // Rolling camp hills.
-    g.fillStyle(0x1c382c, 1);
-    g.fillRoundedRect(-120, 1040, 960, 420, 100);
-    g.fillStyle(0x10231b, 1);
-    g.fillRoundedRect(-120, 1120, 960, 340, 120);
-    g.fillStyle(0x2b533c, 1);
-    g.fillRoundedRect(-120, 1038, 960, 14, 7);
-
-    // Grass tufts.
-    for (let i = -40; i < 800; i += 34) {
-      const h = 5 + ((i * 7) % 9);
-      g.fillStyle(0x2b533c, 0.9);
-      g.fillTriangle(i, 1040, i + 4, 1040 - h, i + 8, 1040);
-    }
-
-    // Tent.
-    const tent = this.add.graphics().setDepth(-35);
-    tent.fillStyle(0x1f3d35, 1);
-    tent.fillTriangle(40, 1042, 190, 1042, 115, 918);
-    tent.fillStyle(0x17302a, 1);
-    tent.fillTriangle(115, 918, 190, 1042, 138, 1042);
-    tent.fillStyle(0x0d1a15, 1);
-    tent.fillTriangle(94, 1042, 136, 1042, 115, 972);
-    tent.lineStyle(4, 0x2f5a48, 1);
-    tent.lineBetween(115, 920, 115, 1042);
-    tent.fillStyle(0x2f5a48, 1);
-    tent.fillTriangle(115, 920, 115, 944, 155, 932);
+    // Tent on the right, like a postcard camp.
+    this.add
+      .image(575, 1050, 'camp-tent')
+      .setOrigin(0.5, 1)
+      .setDisplaySize(250, 202)
+      .setDepth(-35);
 
     this.add
-      .image(115, 1024, 'glow')
+      .image(590, 1014, 'glow')
       .setTint(0xffb347)
-      .setScale(0.6)
-      .setAlpha(0.35)
+      .setScale(0.7)
+      .setAlpha(0.32)
       .setDepth(-34);
 
-    // Campfire glow + logs.
+    // Campfire glow + stones + animated flame.
     const glow = this.add
-      .image(358, 1002, 'glow')
+      .image(430, 1000, 'glow')
       .setTint(0xff9a45)
-      .setScale(1.6)
-      .setAlpha(0.42)
+      .setScale(2.0)
+      .setAlpha(0.46)
       .setDepth(-34);
     this.tweens.add({
       targets: glow,
-      scale: 1.75,
-      alpha: 0.52,
+      scale: 2.2,
+      alpha: 0.56,
       duration: 1100,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
     });
 
-    const fire = this.add.graphics().setDepth(-30);
-    fire.lineStyle(11, 0x4a3524, 1);
-    fire.lineBetween(326, 1040, 390, 1030);
-    fire.lineBetween(326, 1030, 390, 1042);
-    for (let i = 0; i < 6; i += 1) {
-      const a = (i / 6) * Math.PI * 2;
-      fire.fillStyle(0x3b3a38, 1);
-      fire.fillCircle(358 + Math.cos(a) * 26, 1036 + Math.sin(a) * 7, 5);
-    }
+    this.add
+      .image(430, 1044, 'camp-stones')
+      .setOrigin(0.5, 1)
+      .setDisplaySize(170, 48)
+      .setDepth(-30);
 
-    const flameA = this.add.ellipse(358, 1004, 34, 58, 0xff6b35, 0.95).setDepth(-29);
-    const flameB = this.add.ellipse(352, 1010, 22, 42, 0xffb347, 0.95).setDepth(-28);
-    const flameC = this.add.ellipse(362, 1012, 13, 28, 0xffe08a, 0.95).setDepth(-27);
+    const fire = this.add
+      .image(430, 1044, 'camp-fire-0')
+      .setOrigin(0.5, 1)
+      .setDisplaySize(70, 90)
+      .setDepth(-29);
+    let frame = 0;
+    this.time.addEvent({
+      delay: 150,
+      loop: true,
+      callback: () => {
+        frame = (frame + 1) % MANIFEST.env.campFire.length;
+        fire.setTexture(MANIFEST.env.campFire[frame]);
+      },
+    });
     this.tweens.add({
-      targets: [flameA, flameB, flameC],
-      scaleY: { from: 0.9, to: 1.14 },
-      scaleX: { from: 1.04, to: 0.93 },
-      alpha: { from: 0.85, to: 1 },
+      targets: fire,
+      scaleX: { from: 0.98, to: 1.04 },
+      scaleY: { from: 1.02, to: 0.97 },
       duration: 260,
       yoyo: true,
       repeat: -1,
@@ -141,7 +164,7 @@ export default class BaseCampScene extends Phaser.Scene {
     });
 
     this.add
-      .particles(358, 996, 'dot', {
+      .particles(430, 982, 'dot', {
         speedY: { min: -70, max: -24 },
         speedX: { min: -18, max: 18 },
         lifespan: 1300,
@@ -151,13 +174,6 @@ export default class BaseCampScene extends Phaser.Scene {
         tint: 0xffb347,
       })
       .setDepth(-26);
-
-    // A few foreground stones.
-    const stones = this.add.graphics().setDepth(-25);
-    stones.fillStyle(0x24302b, 1);
-    stones.fillEllipse(270, 1044, 24, 10);
-    stones.fillEllipse(452, 1048, 18, 8);
-    stones.fillEllipse(620, 1042, 28, 11);
   }
 
   private drawTitle(): void {
@@ -183,7 +199,7 @@ export default class BaseCampScene extends Phaser.Scene {
         letterSpacing: 10,
         stroke: '#0a131c',
         strokeThickness: 12,
-        shadow: { offsetX: 0, offsetY: 8, color: '#000000', blur: 18, fill: true },
+        shadow: { offsetX: 0, offsetY: 7, color: '#0a1a12', blur: 10, fill: true },
       })
       .setOrigin(0.5)
       .setResolution(2);
@@ -197,16 +213,15 @@ export default class BaseCampScene extends Phaser.Scene {
         letterSpacing: 18,
         stroke: '#0a131c',
         strokeThickness: 8,
-        shadow: { offsetX: 0, offsetY: 6, color: '#000000', blur: 14, fill: true },
+        shadow: { offsetX: 0, offsetY: 5, color: '#0a1a12', blur: 8, fill: true },
       })
       .setOrigin(0.5)
       .setResolution(2);
 
-    const ornament = this.add.graphics();
-    ornament.lineStyle(2, 0xf5efe2, 0.28);
-    ornament.lineBetween(-96, 96, 96, 96);
-    ornament.fillStyle(0xf5efe2, 0.5);
-    ornament.fillCircle(0, 96, 3);
+    const ornament = this.add
+      .image(0, 96, 'ui-ornament')
+      .setDisplaySize(192, 15)
+      .setAlpha(0.9);
 
     box.add([sub, go, mountain, ornament]);
     this.tweens.add({
@@ -219,8 +234,9 @@ export default class BaseCampScene extends Phaser.Scene {
   }
 
   private drawGoatRoster(): void {
-    const selected = getGoat(this.save.goatId);
+    const selected = this.selectedGoat;
     const box = this.add.container(0, 0).setDepth(60).setAlpha(0);
+    this.rosterChips = [];
 
     const label = this.add
       .text(360, 366, 'YOUR GOATS', {
@@ -242,27 +258,19 @@ export default class BaseCampScene extends Phaser.Scene {
       const isSelected = def.id === this.save.goatId;
       const chip = this.add.container(x, 432).setScrollFactor(0);
 
-      const g = this.add.graphics();
-      g.fillStyle(isSelected ? 0x1a2b3a : 0x0e1a24, 0.95);
-      g.fillCircle(0, 0, 34);
-      g.lineStyle(isSelected ? 3.5 : 1.5, isSelected ? 0xffe9a8 : 0xffffff, isSelected ? 1 : 0.12);
-      g.strokeCircle(0, 0, 34);
+      const chipBg = this.add
+        .image(0, 0, isSelected ? 'ui-chip-selected' : 'ui-chip')
+        .setDisplaySize(64, 64);
+      const portrait = this.add
+        .image(0, 1, getSkin(def.id).portraitKey)
+        .setDisplaySize(48, 48);
+      if (!unlocked) {
+        chipBg.setAlpha(0.38);
+        portrait.setAlpha(0.28).setTint(0x7d8b96);
+      }
+      chip.add([chipBg, portrait]);
 
-      // A tiny goat head badge.
-      g.fillStyle(0xf2e9d8, 1);
-      g.fillEllipse(0, 5, 30, 22);
-      g.fillEllipse(10, -3, 18, 15);
-      g.lineStyle(3.5, 0xe8d9b8, 1);
-      g.lineBetween(5, -10, 1, -20);
-      g.lineBetween(13, -10, 17, -20);
-      g.fillStyle(def.scarf, 1);
-      g.fillTriangle(-8, 6, 8, 10, -6, 12);
-      g.fillStyle(0x1a2229, 1);
-      g.fillCircle(15, -3, 1.9);
-      if (!unlocked) g.setAlpha(0.38);
-      chip.add(g);
-
-      const name = this.add
+      const nameText = this.add
         .text(0, 46, def.name, {
           fontFamily: FONT,
           fontSize: '10px',
@@ -272,11 +280,12 @@ export default class BaseCampScene extends Phaser.Scene {
         })
         .setOrigin(0.5)
         .setResolution(2);
-      if (!unlocked) name.setAlpha(0.55);
-      chip.add(name);
+      if (!unlocked) nameText.setAlpha(0.55);
+      chip.add(nameText);
 
+      let subText: Phaser.GameObjects.Text | undefined;
       if (def.rescueAtM !== null) {
-        const sub = this.add
+        subText = this.add
           .text(0, 61, unlocked ? 'rescued' : `${def.rescueAtM}m`, {
             fontFamily: FONT,
             fontSize: '8px',
@@ -284,9 +293,18 @@ export default class BaseCampScene extends Phaser.Scene {
           })
           .setOrigin(0.5)
           .setResolution(2);
-        if (!unlocked) sub.setAlpha(0.6);
-        chip.add(sub);
+        if (!unlocked) subText.setAlpha(0.6);
+        chip.add(subText);
       }
+
+      this.rosterChips.push({
+        def,
+        unlocked,
+        bg: chipBg,
+        portrait,
+        name: nameText,
+        sub: subText,
+      });
 
       chip.setSize(84, 132);
       chip.setInteractive(
@@ -302,10 +320,7 @@ export default class BaseCampScene extends Phaser.Scene {
           sfx.click();
           return;
         }
-        this.save.goatId = def.id;
-        SaveData.write(this.save);
-        sfx.click();
-        this.scene.restart();
+        this.selectGoat(def);
       });
       chip.on('pointerover', () => {
         if (unlocked) this.tweens.add({ targets: chip, scaleX: 1.06, scaleY: 1.06, duration: 100 });
@@ -317,47 +332,129 @@ export default class BaseCampScene extends Phaser.Scene {
       box.add(chip);
     });
 
-    const tagline = this.add
-      .text(360, 522, `${selected.name} · ${selected.tagline}`, {
+    const infoPanel = this.add
+      .nineslice(360, 560, 'ui-hint', undefined, 566, 112, 26, 26, 26, 26)
+      .setAlpha(0.72);
+    box.add(infoPanel);
+
+    this.goatTagline = this.add
+      .text(360, 520, `${selected.name} · ${selected.tagline}`, {
         fontFamily: FONT,
-        fontSize: '12px',
-        color: hex(0xbfd2dd),
+        fontSize: '13px',
+        color: hex(0xf5efe2),
         letterSpacing: 1,
         stroke: '#0a131c',
         strokeThickness: 4,
       })
       .setOrigin(0.5)
       .setResolution(2)
-      .setAlpha(0.8);
-    box.add(tagline);
+      .setAlpha(0.92);
+    box.add(this.goatTagline);
 
-    const bonuses = activeSetBonuses(this.save);
-    const gearText = bonuses.length
-      ? `GEAR · ${bonuses.map((b) => `${b.name} ${b.pieces}/3`).join(' · ')}`
-      : 'GEAR · no set bonus';
-    this.gearSummary = this.add
-      .text(360, 552, gearText, {
+    this.goatStats = this.add
+      .text(360, 542, this.goatStatsText(), {
         fontFamily: FONT,
         fontSize: '10px',
-        color: hex(0x8fa6b5),
+        color: hex(0xffe9a8),
         letterSpacing: 2,
         stroke: '#0a131c',
         strokeThickness: 3,
       })
       .setOrigin(0.5)
       .setResolution(2)
-      .setAlpha(0.8);
+      .setAlpha(0.9);
+    box.add(this.goatStats);
+
+    this.goatBlurb = this.add
+      .text(360, 562, selected.blurb, {
+        fontFamily: FONT,
+        fontSize: '11px',
+        color: hex(0xd8e6ee),
+        align: 'center',
+        wordWrap: { width: 500 },
+        lineSpacing: 2,
+        stroke: '#0a131c',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 0)
+      .setResolution(2)
+      .setAlpha(0.88);
+    box.add(this.goatBlurb);
+
+    this.gearSummary = this.add
+      .text(360, 604, this.gearText(), {
+        fontFamily: FONT,
+        fontSize: '10px',
+        color: hex(0xbfd2c0),
+        letterSpacing: 2,
+        stroke: '#0a131c',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setResolution(2)
+      .setAlpha(0.9);
     box.add(this.gearSummary);
 
     this.tweens.add({ targets: box, alpha: 1, duration: 600, delay: 300 });
   }
 
-  private updateGearSummary(): void {
+  private goatStatsText(def = this.selectedGoat): string {
+    const power = def.power;
+    const grip = def.grip;
+    const pct = (v: number): string => {
+      const delta = Math.round((v - 1) * 100);
+      return delta > 0 ? `+${delta}%` : delta < 0 ? `${delta}%` : 'base';
+    };
+    return `LAUNCH ${power.toFixed(2)}× (${pct(power)})  ·  GRIP ${grip.toFixed(2)}× (${pct(grip)})`;
+  }
+
+  private gearText(): string {
     const bonuses = activeSetBonuses(this.save);
-    const text = bonuses.length
+    return bonuses.length
       ? `GEAR · ${bonuses.map((b) => `${b.name} ${b.pieces}/3`).join(' · ')}`
       : 'GEAR · no set bonus';
-    this.gearSummary?.setText(text);
+  }
+
+  private updateRosterSelection(): void {
+    for (const chip of this.rosterChips) {
+      const isSelected = chip.def.id === this.save.goatId;
+      chip.bg.setTexture(isSelected ? 'ui-chip-selected' : 'ui-chip');
+      chip.portrait.setTexture(getSkin(chip.def.id).portraitKey);
+      chip.name.setColor(hex(isSelected ? 0xf5efe2 : 0xbfd2dd));
+      if (chip.sub) {
+        chip.sub.setColor(hex(isSelected ? 0xffe9a8 : chip.unlocked ? 0x8fbf9a : 0x8fa6b5));
+      }
+      if (!chip.unlocked) {
+        chip.bg.setAlpha(0.38);
+        chip.portrait.setAlpha(0.28).setTint(0x7d8b96);
+        chip.name.setAlpha(0.55);
+      } else {
+        chip.bg.setAlpha(1);
+        chip.portrait.setAlpha(1).clearTint();
+        chip.name.setAlpha(1);
+      }
+    }
+  }
+
+  private selectGoat(def: GoatDef): void {
+    this.save.goatId = def.id;
+    this.selectedGoat = def;
+    SaveData.write(this.save);
+    sfx.click();
+
+    this.goat.destroy();
+    this.goat = new Goat(this, 300, 1044, def.id, gearLook(this.save.equipped));
+    this.goat.face(1);
+
+    this.goatTagline?.setText(`${def.name} · ${def.tagline}`);
+    this.goatStats?.setText(this.goatStatsText(def));
+    this.goatBlurb?.setText(def.blurb);
+    this.gearSummary?.setText(this.gearText());
+    this.updateRosterSelection();
+  }
+
+  private updateGearSummary(): void {
+    this.gearSummary?.setText(this.gearText());
   }
 
   private openLoadout(): void {
@@ -557,7 +654,7 @@ export default class BaseCampScene extends Phaser.Scene {
     });
 
     this.add
-      .text(360, GAME_HEIGHT - 16, 'v0.2.0', {
+      .text(360, GAME_HEIGHT - 16, 'v0.3.0', {
         fontFamily: FONT,
         fontSize: '10px',
         color: hex(0x8fa6b5),

@@ -16,6 +16,7 @@ import {
   WORLD_LEFT,
   WORLD_RIGHT,
 } from '../constants';
+import { getSkin } from '../assets';
 import { BIOMES, biomeAtAltitude, biomeIndexAtAltitude, nextCampAltitude } from '../data/biomes';
 import { GEAR_ITEM_BY_ID, GEAR_SET_BY_ID, gearLook } from '../data/gear';
 import { DEFAULT_GOAT, GOAT_BY_ID, type GoatDef } from '../data/goats';
@@ -50,7 +51,7 @@ export default class ClimbScene extends Phaser.Scene {
   private fromCamp = false;
 
   private gen!: LedgeGenerator;
-  private ledgeViews = new Map<number, Phaser.GameObjects.Graphics>();
+  private ledgeViews = new Map<number, Phaser.GameObjects.Container>();
 
   private backdrop!: Backdrop;
   private goat!: Goat;
@@ -208,7 +209,7 @@ export default class ClimbScene extends Phaser.Scene {
       this,
       start.x,
       start.topY,
-      this.selectedGoat.scarf,
+      this.selectedGoat.id,
       gearLook(this.save.equipped)
     );
     this.goat.grounded = true;
@@ -216,7 +217,8 @@ export default class ClimbScene extends Phaser.Scene {
     this.fallApexY = start.topY;
 
     this.hud = new Hud(this, this.save.sound);
-    this.hud.setBiome(biomeAtAltitude(-start.topY / PPM).name);
+    const startBiome = biomeAtAltitude(-start.topY / PPM);
+    this.hud.setBiome(startBiome.name, startBiome.id);
     this.hud.setMaxHealth(this.maxHealth);
     this.hud.setHealth(this.health);
     this.hud.onToggleSound = () => {
@@ -300,6 +302,8 @@ export default class ClimbScene extends Phaser.Scene {
         rescued: [...scene.save.rescued],
         maxHealth: scene.maxHealth,
         gliding: scene.gliding,
+        pointerDown: scene.pointerDown,
+        glideHoldMs: scene.glideHoldStart > 0 ? Math.round(performance.now() - scene.glideHoldStart) : -1,
         fallSaveUsed: scene.fallSaveUsed,
         glideUnlocked: scene.mods.glide,
         fallSaveUnlocked: scene.mods.fallSave,
@@ -321,12 +325,17 @@ export default class ClimbScene extends Phaser.Scene {
         scene.camY = camp.topY - GAME_HEIGHT * CAMERA_ANCHOR;
         scene.cameras.main.scrollY = scene.camY;
         camp.campUsed = false;
+        scene.syncRescueCages();
+        scene.syncCacheMarkers();
+        scene.syncVisibleLedges();
         scene.registerCamp(camp);
         scene.openCampOverlay(camp);
         return true;
       },
       teleport: (altM: number) => {
         scene.gen.ensureAhead(-altM * PPM);
+        scene.syncRescueCages();
+        scene.syncCacheMarkers();
         let best: LedgeDef | null = null;
         for (const l of scene.gen.ledges) {
           if (l.broken) continue;
@@ -454,8 +463,8 @@ export default class ClimbScene extends Phaser.Scene {
     if (biome.id !== this.biomeId) {
       this.biomeId = biome.id;
       this.backdrop.setBiome(biome);
-      this.hud.setBiome(biome.name);
-      this.hud.showBanner(biome.name, this.biomeSubtitle(biome.id));
+      this.hud.setBiome(biome.name, biome.id);
+      if (!this.overlayOpen) this.hud.showBanner(biome.name, this.biomeSubtitle(biome.id));
       sfx.setAmbient(biome.ambient);
     }
 
@@ -483,7 +492,7 @@ export default class ClimbScene extends Phaser.Scene {
     }
 
     if (!this.gameOver) {
-      this.goat.update(dt, this.aiming);
+      this.goat.update(dt, this.aiming, this.gliding);
     }
 
     let targetCam = this.goat.y - GAME_HEIGHT * CAMERA_ANCHOR;
@@ -589,8 +598,8 @@ export default class ClimbScene extends Phaser.Scene {
   }
 
   /**
-   * Ledge geometry lives in the generator, but Graphics views only exist near
-   * the camera. At the Crown that keeps ~20 live Graphics instead of ~300.
+   * Ledge geometry lives in the generator, but painted views only exist near
+   * the camera. At the Crown that keeps ~20 live containers instead of ~300.
    */
   private syncVisibleLedges(): void {
     const top = this.cameras.main.scrollY - 700;
@@ -783,6 +792,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.pullX = dx;
     this.pullY = dy;
     this.goat.setAimPower(Math.min(1, Math.hypot(dx, dy) / MAX_PULL));
+    this.goat.setAimPull(dx, dy);
   }
 
   private onPointerUp(): void {
@@ -804,6 +814,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.pullX = 0;
     this.pullY = 0;
     this.goat.setAimPower(0);
+    this.goat.setAimPull(0, 0);
     this.backdrop.setPaused(true);
     this.tweens.add({ targets: this.focusGfx, alpha: 0.12, duration: 180 });
   }
@@ -820,6 +831,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.pullY = 0;
     this.accumulator = 0;
     this.goat.setAimPower(0);
+    this.goat.setAimPull(0, 0);
     this.backdrop.setPaused(false);
     this.aimGfx.clear();
     this.tweens.add({ targets: this.focusGfx, alpha: 0, duration: 150 });
@@ -840,7 +852,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.goat.vx = dirX * speed;
     this.goat.vy = dirY * speed;
     this.goat.grounded = false;
-    this.goat.launchPulse();
+    this.goat.launchPulse(this.goat.vx, this.goat.vy);
     this.fallApexY = this.goat.y;
     this.currentLedge = null;
     this.trailPoints = [];
@@ -854,6 +866,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.pullY = 0;
     this.accumulator = 0;
     this.goat.setAimPower(0);
+    this.goat.setAimPull(0, 0);
     this.backdrop.setPaused(false);
     this.aimGfx.clear();
     this.tweens.add({ targets: this.focusGfx, alpha: 0, duration: 150 });
@@ -1204,7 +1217,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.cameras.main.shake(420, 0.02);
 
     this.goat.grounded = false;
-    this.goat.update(0, false);
+    this.goat.update(0, false, false);
     this.tweens.add({
       targets: this.goat.root,
       angle: 220,
@@ -1243,14 +1256,14 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.hideHint();
     this.hud.hideBanner();
 
-    const panel = this.add.graphics();
-    panel.fillStyle(0x101c27, 0.98);
-    panel.fillRoundedRect(78, 300, 564, 550, 30);
-    panel.lineStyle(2, 0xffffff, 0.1);
-    panel.strokeRoundedRect(78, 300, 564, 550, 30);
-    panel.fillStyle(biome.accent, 0.18);
-    panel.fillRoundedRect(78, 300, 564, 10, 5);
-    overlay.add(panel);
+    const panel = this.add
+      .nineslice(360, 575, 'ui-panel', undefined, 564, 550, 24, 24, 24, 24);
+    const accent = this.add
+      .image(360, 312, 'ui-bar-fill')
+      .setDisplaySize(536, 8)
+      .setTint(biome.accent)
+      .setAlpha(0.55);
+    overlay.add([panel, accent]);
 
     const kicker = this.add
       .text(360, 340, 'CAMPFIRE', {
@@ -1348,14 +1361,14 @@ export default class ClimbScene extends Phaser.Scene {
       .setInteractive();
     overlay.add(dim);
 
-    const panel = this.add.graphics();
-    panel.fillStyle(0x101c27, 0.98);
-    panel.fillRoundedRect(78, 352, 564, 540, 30);
-    panel.lineStyle(2, 0xffffff, 0.1);
-    panel.strokeRoundedRect(78, 352, 564, 540, 30);
-    panel.fillStyle(goat.scarf, 0.32);
-    panel.fillRoundedRect(78, 352, 564, 10, 5);
-    overlay.add(panel);
+    const panel = this.add
+      .nineslice(360, 622, 'ui-panel', undefined, 564, 540, 24, 24, 24, 24);
+    const accent = this.add
+      .image(360, 364, 'ui-bar-fill')
+      .setDisplaySize(536, 8)
+      .setTint(goat.scarf)
+      .setAlpha(0.62);
+    overlay.add([panel, accent]);
 
     const kicker = this.add
       .text(360, 398, 'CAGE UNLOCKED', {
@@ -1400,20 +1413,13 @@ export default class ClimbScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setResolution(2);
 
-    const badge = this.add.graphics();
-    badge.fillStyle(0x0b1420, 1);
-    badge.fillCircle(360, 640, 46);
-    badge.lineStyle(4, goat.scarf, 0.95);
-    badge.strokeCircle(360, 640, 46);
-    const initial = this.add
-      .text(360, 640, goat.name[0].toUpperCase(), {
-        fontFamily: SERIF,
-        fontSize: '44px',
-        fontStyle: 'bold',
-        color: hex(0xf5efe2),
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
+    const badgeRing = this.add
+      .image(360, 640, 'ui-chip-selected')
+      .setDisplaySize(112, 112)
+      .setTint(goat.scarf);
+    const portrait = this.add
+      .image(360, 640, getSkin(goat.id).portraitKey)
+      .setDisplaySize(86, 86);
 
     const body = this.add
       .text(360, 710, `Rescued! Select ${goat.name} at Base Camp.`, {
@@ -1442,7 +1448,7 @@ export default class ClimbScene extends Phaser.Scene {
       { primary: true, width: 400, height: 76 }
     );
 
-    overlay.add([kicker, title, tagline, blurb, badge, initial, body, btn]);
+    overlay.add([kicker, title, tagline, blurb, badgeRing, portrait, body, btn]);
     this.overlay = overlay;
     sfx.perfect();
     this.cameras.main.flash(240, 255, 240, 200, false);
@@ -1466,14 +1472,14 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.hideHint();
     this.hud.hideBanner();
 
-    const panel = this.add.graphics();
-    panel.fillStyle(0x101c27, 0.98);
-    panel.fillRoundedRect(78, 340, 564, 560, 30);
-    panel.lineStyle(2, 0xffffff, 0.1);
-    panel.strokeRoundedRect(78, 340, 564, 560, 30);
-    panel.fillStyle(0xff5d5d, 0.2);
-    panel.fillRoundedRect(78, 340, 564, 10, 5);
-    overlay.add(panel);
+    const panel = this.add
+      .nineslice(360, 620, 'ui-panel', undefined, 564, 560, 24, 24, 24, 24);
+    const accent = this.add
+      .image(360, 352, 'ui-bar-fill')
+      .setDisplaySize(536, 8)
+      .setTint(0xff5d5d)
+      .setAlpha(0.6);
+    overlay.add([panel, accent]);
 
     const title = this.add
       .text(360, 410, 'YOU TUMBLED', {

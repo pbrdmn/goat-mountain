@@ -22,23 +22,21 @@ export function makeButton(
   const width = opts.width ?? 360;
   const height = opts.height ?? 82;
   const primary = opts.primary ?? true;
-  const fill = opts.fill ?? (primary ? 0xf4ead7 : 0x15232f);
   const textColor = opts.textColor ?? (primary ? 0x18242e : 0xf4ead7);
   const fontSize = opts.fontSize ?? 26;
   const depth = opts.depth ?? 3000;
+  const texture = primary ? 'ui-button-primary' : 'ui-button-secondary';
 
   const container = scene.add.container(x, y).setScrollFactor(0).setDepth(depth);
 
-  const shadow = scene.add.graphics();
-  shadow.fillStyle(0x000000, 0.28);
-  shadow.fillRoundedRect(-width / 2 + 4, -height / 2 + 7, width, height, 18);
+  const shadow = scene.add
+    .nineslice(4, 7, texture, undefined, width, height, 24, 24, 24, 24)
+    .setTint(0x000000)
+    .setAlpha(0.28);
   container.add(shadow);
 
-  const bg = scene.add.graphics();
-  bg.fillStyle(fill, primary ? 1 : 0.94);
-  bg.fillRoundedRect(-width / 2, -height / 2, width, height, 18);
-  bg.lineStyle(2, primary ? 0xffffff : 0xf4ead7, primary ? 0.5 : 0.28);
-  bg.strokeRoundedRect(-width / 2, -height / 2, width, height, 18);
+  const bg = scene.add.nineslice(0, 0, texture, undefined, width, height, 24, 24, 24, 24);
+  if (opts.fill !== undefined) bg.setTint(opts.fill);
   container.add(bg);
 
   const main = scene.add

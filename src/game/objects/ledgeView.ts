@@ -1,121 +1,118 @@
 import Phaser from 'phaser';
+import { MANIFEST } from '../assets';
 import { BIOME_BY_ID } from '../data/biomes';
 import type { LedgeDef } from '../types';
 
 /**
- * Draws a ledge as a chunky little island of rock.
- * Geometry is local: the Graphics sits at (x, topY), top surface at y = 0.
+ * A raster ledge: soft shadow, painted 9-slice rock, and a separate overlay
+ * for ice / cracks / movement. Geometry stays local to (x, topY) with the top
+ * surface at y = 0, exactly like the old vector view.
  */
-export function createLedgeView(scene: Phaser.Scene, def: LedgeDef): Phaser.GameObjects.Graphics {
+export function createLedgeView(
+  scene: Phaser.Scene,
+  def: LedgeDef
+): Phaser.GameObjects.Container {
   const biome = BIOME_BY_ID[def.biomeId];
-  const g = scene.add.graphics({ x: def.x, y: def.topY });
-  g.setDepth(2);
-  g.setData('ledgeId', def.id);
-
-  const w = def.width;
-  const bodyH = def.type === 'camp' ? 30 : 20;
-
-  // Soft shadow beneath the lip.
-  g.fillStyle(0x000000, 0.18);
-  g.fillRoundedRect(-w / 2 + 5, 9, w, bodyH + 12, 9);
-
-  // Rock body.
-  g.fillStyle(biome.ledgeBody, 1);
-  g.fillRoundedRect(-w / 2, 0, w, bodyH + 12, 8);
-
-  // Lower shade.
-  g.fillStyle(biome.ledgeShade, 0.9);
-  g.fillRoundedRect(-w / 2, bodyH * 0.55, w, bodyH * 0.45 + 12, 8);
-
-  // Top surface.
-  g.fillStyle(biome.ledgeTop, 1);
-  g.fillRoundedRect(-w / 2, 0, w, 10, 5);
-
-  // Rim light.
-  g.fillStyle(0xffffff, 0.2);
-  g.fillRoundedRect(-w / 2 + 7, 2, Math.max(0, w - 14), 3, 2);
+  const container = scene.add
+    .container(def.x, def.topY)
+    .setDepth(def.type === 'ground' ? 1 : 2);
+  container.setData('ledgeId', def.id);
 
   if (def.type === 'ground') {
-    g.fillStyle(biome.ledgeTop, 0.95);
-    g.fillRoundedRect(-w / 2, -2, w, 8, 4);
-    for (let i = -w / 2 + 22; i < w / 2 - 12; i += 44) {
-      g.fillStyle(biome.ledgeTop, 0.9);
-      g.fillTriangle(i, 0, i + 4, -9, i + 8, 0);
+    // The start is connected land, not another floating island. The tall
+    // foreground terrain runs under the gameplay and scrolls away as you climb.
+    const terrain = scene.add
+      .image(0, -20, 'ground-terrain')
+      .setOrigin(0.5, 0)
+      .setDisplaySize(Math.max(def.width, 760), 600);
+    container.add(terrain);
+    return container;
+  }
+
+  const w = def.width;
+  const bodyH = def.type === 'camp' ? 94 : 84;
+
+  // The painted rock texture has 8px of soft padding above the visible
+  // surface. Shift the 9-slice up so its top surface lands exactly on y = 0,
+  // where gameplay physics, the goat's feet and camp props all meet.
+  const surfaceY = -8;
+  const shadow = scene.add
+    .image(0, bodyH * 0.58 + surfaceY, 'ledge-shadow')
+    .setOrigin(0.5, 0.5)
+    .setDisplaySize(w + 28, 42)
+    .setAlpha(0.75);
+  container.add(shadow);
+
+  const rockKey = MANIFEST.env.ledge[biome.id] ?? MANIFEST.env.ledge.meadow;
+  const body = scene.add
+    .nineslice(0, surfaceY, rockKey, undefined, Math.max(48, w), bodyH, 22, 22, 16, 24)
+    .setOrigin(0.5, 0);
+  container.add(body);
+
+  // Hanging roots/vines make the islands feel like torn-away meadow.
+  if (biome.id === 'meadow' || biome.id === 'pine') {
+    const seed = Math.abs(Math.sin(def.id * 12.9898) * 43758.5453) % 1;
+    const count = 1 + (def.id % 2);
+    for (let i = 0; i < count; i += 1) {
+      const frac = 0.28 + ((seed * 7.31 + i * 0.29) % 0.44);
+      const vine = scene.add
+        .image(-w / 2 + w * frac, bodyH - 18, 'ledge-vines')
+        .setOrigin(0.5, 0)
+        .setDisplaySize(24 + (i % 2) * 5, 38 + (i % 3) * 5)
+        .setAlpha(0.78);
+      container.add(vine);
     }
-    g.setDepth(1);
-    return g;
-  }
-
-  if (def.type === 'camp') {
-    // Flag pole + pennant.
-    const poleX = -w / 2 + 24;
-    g.lineStyle(4, 0x2d2a24, 1);
-    g.lineBetween(poleX, 0, poleX, -64);
-    g.fillStyle(biome.accent, 1);
-    g.fillTriangle(poleX + 2, -62, poleX + 2, -38, poleX + 36, -50);
-
-    // Logs + fire.
-    const fireX = w / 2 - 40;
-    g.lineStyle(7, 0x4a3524, 1);
-    g.lineBetween(fireX - 16, -2, fireX + 16, -8);
-    g.lineBetween(fireX - 16, -8, fireX + 16, -2);
-    g.fillStyle(0xff8a3d, 1);
-    g.fillTriangle(fireX - 12, -6, fireX, -38, fireX + 4, -6);
-    g.fillStyle(0xffd166, 1);
-    g.fillTriangle(fireX - 5, -6, fireX + 3, -28, fireX + 10, -6);
-    g.fillStyle(0xfff0b3, 1);
-    g.fillCircle(fireX + 1, -12, 4);
-
-    // A little ring of stones.
-    for (let i = 0; i < 5; i += 1) {
-      const a = (i / 5) * Math.PI * 2;
-      g.fillStyle(0x3b3a38, 1);
-      g.fillCircle(fireX + Math.cos(a) * 20, -3 + Math.sin(a) * 5, 4);
-    }
-  }
-
-  if (def.type === 'rescue') {
-    // The cage marker is a separate, animatable object.
-  }
-
-  if (def.type === 'crumbly') {
-    g.lineStyle(2, 0x2b211a, 0.7);
-    g.lineBetween(-w / 2 + 14, 8, -w / 2 + 26, bodyH + 4);
-    g.lineBetween(-w / 2 + 26, bodyH + 4, -w / 2 + 22, bodyH + 16);
-    g.lineBetween(w / 2 - 18, 8, w / 2 - 30, bodyH + 8);
-    g.lineBetween(w / 2 - 30, bodyH + 8, w / 2 - 38, bodyH + 18);
   }
 
   if (def.type === 'ice') {
-    g.fillStyle(0xbfeaff, 0.85);
-    g.fillRoundedRect(-w / 2, 0, w, 9, 4);
-    g.fillStyle(0xffffff, 0.7);
-    g.fillRoundedRect(-w / 2 + 10, 2, Math.max(0, w * 0.36), 3, 1);
+    const ice = scene.add
+      .nineslice(0, 0, 'ledge-overlay-ice', undefined, Math.max(48, w), 20, 8, 8, 4, 6)
+      .setOrigin(0.5, 0)
+      .setAlpha(0.9);
+    container.add(ice);
+  }
+
+  if (def.type === 'crumbly') {
+    const cracks = scene.add
+      .tileSprite(0, 2, Math.max(48, w), 38, 'ledge-overlay-crack')
+      .setOrigin(0.5, 0)
+      .setAlpha(0.7);
+    container.add(cracks);
   }
 
   if (def.type === 'moving') {
-    g.lineStyle(2, 0xffffff, 0.35);
-    g.lineBetween(-w / 2 + 12, bodyH + 4, -w / 2 + 22, bodyH + 4);
-    g.lineBetween(w / 2 - 22, bodyH + 4, w / 2 - 12, bodyH + 4);
+    const arrows = scene.add
+      .tileSprite(0, bodyH - 18, Math.max(48, w), 20, 'ledge-overlay-move')
+      .setOrigin(0.5, 0)
+      .setAlpha(0.8);
+    container.add(arrows);
   }
 
-  if (biome.id === 'meadow' || biome.id === 'pine') {
-    for (let i = -w / 2 + 16; i < w / 2 - 10; i += 26) {
-      g.fillStyle(biome.ledgeTop, 0.9);
-      g.fillTriangle(i, 0, i + 3, -7, i + 6, 0);
-    }
+  if (def.type === 'camp') {
+    const flagKey = MANIFEST.env.campFlag[biome.id] ?? MANIFEST.env.campFlag.meadow;
+    const flag = scene.add
+      .image(-w / 2 + 30, 0, flagKey)
+      .setOrigin(0.5, 1)
+      .setDisplaySize(56, 74);
+    container.add(flag);
+
+    const fire = scene.add
+      .image(w / 2 - 42, 0, MANIFEST.env.campFire[0])
+      .setOrigin(0.5, 1)
+      .setDisplaySize(50, 64);
+    container.add(fire);
+
+    let frame = 0;
+    const timer = scene.time.addEvent({
+      delay: 150,
+      loop: true,
+      callback: () => {
+        frame = (frame + 1) % MANIFEST.env.campFire.length;
+        if (fire.active) fire.setTexture(MANIFEST.env.campFire[frame]);
+      },
+    });
+    container.once(Phaser.GameObjects.Events.DESTROY, () => timer.remove());
   }
 
-  if (biome.id === 'snow' || biome.id === 'needles') {
-    g.fillStyle(0xffffff, 0.85);
-    g.fillRoundedRect(-w / 2 + 6, -4, Math.max(0, w - 12), 6, 3);
-  }
-
-  if (biome.id === 'rock' || biome.id === 'crown') {
-    g.fillStyle(0xffffff, 0.15);
-    g.fillCircle(-w / 2 + 18, 4, 3);
-    g.fillCircle(w / 2 - 24, 5, 2);
-  }
-
-  return g;
+  return container;
 }

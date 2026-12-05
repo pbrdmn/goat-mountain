@@ -6,22 +6,11 @@ export interface CacheMarker {
   collect: () => void;
 }
 
-const LOCK = 0xd9a52a;
-
-function slotGlyph(scene: Phaser.Scene, item: GearItem): Phaser.GameObjects.Graphics {
-  const g = scene.make.graphics({}, false);
-  g.fillStyle(0xf5efe2, 1);
-  if (item.slot === 'head') {
-    g.fillRoundedRect(-8, -4, 16, 4, 2);
-    g.fillRoundedRect(-5, -11, 10, 8, 3);
-  } else if (item.slot === 'feet') {
-    g.fillRoundedRect(-7, -10, 8, 12, 2);
-    g.fillRoundedRect(-7, 0, 14, 4, 2);
-  } else {
-    g.fillTriangle(-8, -10, 8, -10, 0, 7);
-  }
-  return g;
-}
+const SLOT_ICON: Record<GearItem['slot'], string> = {
+  head: 'gear-icon-head',
+  feet: 'gear-icon-feet',
+  back: 'gear-icon-back',
+};
 
 export function createCacheMarker(scene: Phaser.Scene, def: LedgeDef): CacheMarker | null {
   if (!def.cacheId) return null;
@@ -34,30 +23,26 @@ export function createCacheMarker(scene: Phaser.Scene, def: LedgeDef): CacheMark
   const container = scene.add.container(x, def.topY).setDepth(4);
 
   const glow = scene.add
-    .image(0, -34, 'glow')
+    .image(0, -30, 'glow')
     .setTint(color)
     .setScale(0.72)
     .setAlpha(0.38);
 
-  const badgeBox = scene.add.container(0, -50);
-  const badge = scene.add.graphics();
-  badge.fillStyle(0x0b1420, 0.95);
-  badge.fillCircle(0, 0, 12);
-  badge.lineStyle(2, color, 1);
-  badge.strokeCircle(0, 0, 12);
-  const glyph = slotGlyph(scene, item);
-  badgeBox.add([badge, glyph]);
+  const chest = scene.add
+    .image(0, 0, 'cache-chest')
+    .setOrigin(0.5, 1)
+    .setDisplaySize(54, 46);
 
-  const chest = scene.add.graphics();
-  chest.fillStyle(0x4a3524, 1);
-  chest.fillRoundedRect(-24, -18, 48, 22, 6);
-  chest.fillStyle(0x5a4330, 1);
-  chest.fillRoundedRect(-26, -30, 52, 14, 5);
-  chest.fillStyle(LOCK, 1);
-  chest.fillRoundedRect(-3, -30, 6, 34, 2);
-  chest.fillRoundedRect(-5, -8, 10, 8, 2);
-  chest.lineStyle(1.5, 0x2a1d13, 0.7);
-  chest.strokeRoundedRect(-24, -18, 48, 22, 6);
+  const badgeBox = scene.add.container(0, -50);
+  const badge = scene.add
+    .image(0, 0, 'ui-chip')
+    .setDisplaySize(27, 27)
+    .setTint(color);
+  const icon = scene.add
+    .image(0, 0, SLOT_ICON[item.slot])
+    .setDisplaySize(16, 16)
+    .setTint(0xffffff);
+  badgeBox.add([badge, icon]);
 
   container.add([glow, chest, badgeBox]);
 

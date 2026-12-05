@@ -57,8 +57,9 @@ export class LedgeGenerator {
     this.highest = start;
   }
 
+  /** New runs begin on the connected ground at 0 m. */
   get startLedge(): LedgeDef {
-    return this.ledges[1];
+    return this.ledges[0];
   }
 
   /** Next biome boundary that will become a camp, in metres. */

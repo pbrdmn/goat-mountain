@@ -46,24 +46,11 @@ function describeMods(mods: GearMods): string {
   return out.join(' · ');
 }
 
-function drawSlotGlyph(
-  g: Phaser.GameObjects.Graphics,
-  slot: GearSlot,
-  x: number,
-  y: number,
-  color: number
-): void {
-  g.fillStyle(color, 1);
-  if (slot === 'head') {
-    g.fillRoundedRect(x - 10, y - 2, 20, 5, 2);
-    g.fillRoundedRect(x - 6, y - 12, 12, 10, 3);
-  } else if (slot === 'feet') {
-    g.fillRoundedRect(x - 9, y - 12, 10, 15, 3);
-    g.fillRoundedRect(x - 9, y + 2, 18, 5, 2);
-  } else {
-    g.fillTriangle(x - 10, y - 12, x + 10, y - 12, x, y + 10);
-  }
-}
+const SLOT_ICON: Record<GearSlot, string> = {
+  head: 'gear-icon-head',
+  feet: 'gear-icon-feet',
+  back: 'gear-icon-back',
+};
 
 export class LoadoutPanel {
   private scene: Phaser.Scene;
@@ -90,11 +77,18 @@ export class LoadoutPanel {
       .setInteractive();
     this.container.add(dim);
 
-    const panel = scene.add.graphics();
-    panel.fillStyle(0x101c27, 0.99);
-    panel.fillRoundedRect(50, 150, GAME_WIDTH - 100, 980, 28);
-    panel.lineStyle(2, 0xffffff, 0.1);
-    panel.strokeRoundedRect(50, 150, GAME_WIDTH - 100, 980, 28);
+    const panel = scene.add.nineslice(
+      360,
+      640,
+      'ui-panel',
+      undefined,
+      GAME_WIDTH - 100,
+      980,
+      24,
+      24,
+      24,
+      24
+    );
     this.container.add(panel);
 
     const title = scene.add
@@ -226,15 +220,33 @@ export class LoadoutPanel {
     const set = item ? GEAR_SET_BY_ID[item.setId] : undefined;
     const color = set?.color ?? 0x8fa6b5;
 
-    const g = scene.add.graphics();
-    g.fillStyle(item ? color : 0x0e1a24, item ? 0.18 : 0.7);
-    g.fillRoundedRect(-w / 2, -h / 2, w, h, 10);
-    g.lineStyle(equipped ? 2.5 : 1.5, equipped ? 0xffe9a8 : 0xffffff, equipped ? 1 : 0.14);
-    g.strokeRoundedRect(-w / 2, -h / 2, w, h, 10);
-    chip.add(g);
+    const card = scene.add
+      .nineslice(
+        0,
+        0,
+        equipped ? 'ui-chip-card-selected' : 'ui-chip-card',
+        undefined,
+        w,
+        h,
+        12,
+        12,
+        12,
+        12
+      )
+      .setAlpha(item ? 1 : 0.8);
+    chip.add(card);
 
     if (item) {
-      drawSlotGlyph(g, item.slot, 0, -22, owned ? color : 0x55606a);
+      const strip = scene.add
+        .image(0, -h / 2 + 7, 'ui-bar-fill')
+        .setDisplaySize(w - 16, 4)
+        .setTint(owned ? color : 0x55606a)
+        .setAlpha(0.9);
+      const icon = scene.add
+        .image(0, -22, SLOT_ICON[item.slot])
+        .setDisplaySize(26, 26)
+        .setTint(owned ? color : 0x55606a);
+      chip.add([strip, icon]);
       const name = scene.add
         .text(0, 2, set?.name ?? '', {
           fontFamily: FONT,

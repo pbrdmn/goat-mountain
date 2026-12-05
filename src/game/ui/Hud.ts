@@ -35,14 +35,21 @@ export class Hud {
   onToggleSound?: () => boolean;
 
   private scene: Phaser.Scene;
+  private panel: Phaser.GameObjects.NineSlice;
+  private hintBg!: Phaser.GameObjects.NineSlice;
+  private hudLeaves: Phaser.GameObjects.Image[] = [];
+  private hintLeaves: Phaser.GameObjects.Image[] = [];
   private altText: Phaser.GameObjects.Text;
   private bestText: Phaser.GameObjects.Text;
   private biomeText: Phaser.GameObjects.Text;
   private campText: Phaser.GameObjects.Text;
   private flowText: Phaser.GameObjects.Text;
   private windText: Phaser.GameObjects.Text;
+  private windShaft: Phaser.GameObjects.Image;
+  private windHead: Phaser.GameObjects.Image;
   private glideText: Phaser.GameObjects.Text;
-  private healthGfx: Phaser.GameObjects.Graphics;
+  private healthBg: Phaser.GameObjects.Image;
+  private healthFill: Phaser.GameObjects.Image;
   private healthText: Phaser.GameObjects.Text;
   private hintBox: Phaser.GameObjects.Container;
   private hintText: Phaser.GameObjects.Text;
@@ -63,11 +70,26 @@ export class Hud {
   constructor(scene: Phaser.Scene, soundOn: boolean) {
     this.scene = scene;
 
-    const panel = scene.add.graphics().setScrollFactor(0).setDepth(1000);
-    panel.fillStyle(0x0a131c, 0.93);
-    panel.fillRoundedRect(24, 24, GAME_WIDTH - 48, 128, 20);
-    panel.lineStyle(1.5, 0xffffff, 0.08);
-    panel.strokeRoundedRect(24, 24, GAME_WIDTH - 48, 128, 20);
+    this.panel = scene.add
+      .nineslice(360, 88, 'ui-hud', undefined, GAME_WIDTH - 48, 128, 30, 30, 30, 30)
+      .setScrollFactor(0)
+      .setDepth(1000)
+      .setAlpha(0.98);
+    this.hudLeaves = [
+      scene.add
+        .image(36, 88, 'ui-leaf')
+        .setDisplaySize(30, 46)
+        .setScrollFactor(0)
+        .setDepth(1001)
+        .setAlpha(0.9),
+      scene.add
+        .image(GAME_WIDTH - 36, 88, 'ui-leaf')
+        .setDisplaySize(30, 46)
+        .setFlipX(true)
+        .setScrollFactor(0)
+        .setDepth(1001)
+        .setAlpha(0.9),
+    ];
 
     this.makeText(46, 36, 'ALTITUDE', 14, 0xa9c0cf, { letterSpacing: 3 });
 
@@ -80,9 +102,10 @@ export class Hud {
       letterSpacing: 1.5,
     });
 
-    this.biomeText = this.makeText(360, 46, 'MEADOW', 22, 0xf5efe2, {
+    this.biomeText = this.makeText(360, 42, 'MEADOW', 24, 0xf5efe2, {
+      serif: true,
       bold: true,
-      letterSpacing: 4,
+      letterSpacing: 3,
       originX: 0.5,
       originY: 0,
     });
@@ -95,8 +118,19 @@ export class Hud {
 
     this.makeText(470, 38, 'VIGOR', 13, 0xa9c0cf, { letterSpacing: 2.5 });
 
-    this.healthGfx = scene.add.graphics().setScrollFactor(0).setDepth(1002);
-    this.healthText = this.makeText(672, 38, '100', 13, 0x9fb5c4, {
+    this.healthBg = scene.add
+      .image(470, 75, 'ui-bar-bg')
+      .setOrigin(0, 0.5)
+      .setDisplaySize(180, 18)
+      .setScrollFactor(0)
+      .setDepth(1002);
+    this.healthFill = scene.add
+      .image(470, 75, 'ui-bar-fill')
+      .setOrigin(0, 0.5)
+      .setDisplaySize(180, 18)
+      .setScrollFactor(0)
+      .setDepth(1003);
+    this.healthText = this.makeText(660, 38, '100', 13, 0x9fb5c4, {
       originX: 1,
       originY: 0,
     });
@@ -108,11 +142,25 @@ export class Hud {
       originY: 0,
     }).setAlpha(0);
 
-    this.windText = this.makeText(360, 168, '', 12, 0xbfd2dd, {
-      letterSpacing: 1.5,
-      originX: 0.5,
+    this.windText = this.makeText(470, 94, 'WIND', 10, 0xd8e9c8, {
+      letterSpacing: 1,
+      originX: 0,
       originY: 0,
     }).setAlpha(0);
+    this.windShaft = scene.add
+      .image(520, 103, 'ui-wind-shaft')
+      .setOrigin(0, 0.5)
+      .setScrollFactor(0)
+      .setDepth(1001)
+      .setTint(0xd8e9b4)
+      .setAlpha(0);
+    this.windHead = scene.add
+      .image(540, 103, 'ui-wind-head')
+      .setOrigin(0.5, 0.5)
+      .setScrollFactor(0)
+      .setDepth(1001)
+      .setTint(0xd8e9b4)
+      .setAlpha(0);
 
     this.glideText = this.makeText(360, 194, 'GLIDING', 11, 0xd8d0ff, {
       letterSpacing: 4,
@@ -122,12 +170,16 @@ export class Hud {
 
     // Hint pill near the bottom.
     this.hintBox = scene.add.container(360, GAME_HEIGHT - 138).setScrollFactor(0).setDepth(1150);
-    const hintBg = scene.add.graphics();
-    hintBg.fillStyle(0x0a131c, 0.62);
-    hintBg.fillRoundedRect(-310, -30, 620, 60, 18);
-    hintBg.lineStyle(1.5, 0xffffff, 0.08);
-    hintBg.strokeRoundedRect(-310, -30, 620, 60, 18);
-    this.hintBox.add(hintBg);
+    this.hintBg = scene.add.nineslice(0, 0, 'ui-hint', undefined, 620, 60, 26, 26, 26, 26);
+    this.hintBox.add(this.hintBg);
+    const leafL = scene.add.image(-292, 0, 'ui-leaf').setDisplaySize(26, 38).setAlpha(0.9);
+    const leafR = scene.add
+      .image(292, 0, 'ui-leaf')
+      .setDisplaySize(26, 38)
+      .setFlipX(true)
+      .setAlpha(0.9);
+    this.hintLeaves = [leafL, leafR];
+    this.hintBox.add([leafL, leafR]);
     this.hintText = scene.add
       .text(0, 0, '', {
         fontFamily: FONT,
@@ -214,10 +266,32 @@ export class Hud {
     }
   }
 
-  setBiome(name: string): void {
+  setBiome(name: string, biomeId?: string): void {
     const label = name.toUpperCase();
     if (this.biomeText.text === label) return;
     this.biomeText.setText(label);
+
+    const suffix = biomeId ?? 'meadow';
+    const panelKey = `ui-hud-${suffix}`;
+    const hintKey = `ui-hint-${suffix}`;
+    if (this.scene.textures.exists(panelKey)) {
+      this.panel.setTexture(panelKey).setSlices(GAME_WIDTH - 48, 128, 30, 30, 30, 30);
+    }
+    if (this.scene.textures.exists(hintKey)) {
+      this.hintBg.setTexture(hintKey).setSlices(620, 60, 26, 26, 26, 26);
+    }
+    const accents: Record<string, number> = {
+      meadow: 0xfff3a0,
+      pine: 0xd8e9b4,
+      rock: 0xd3dbe4,
+      snow: 0xffffff,
+      needles: 0xbfd0f0,
+      crown: 0xffd9f2,
+    };
+    const accent = accents[suffix] ?? 0xd8b66a;
+    for (const leaf of [...this.hudLeaves, ...this.hintLeaves]) leaf.setTint(accent);
+    this.windShaft?.setTint(accent);
+    this.windHead?.setTint(accent);
   }
 
   setCamp(text: string): void {
@@ -247,15 +321,26 @@ export class Hud {
       if (this.lastWindLabel) {
         this.lastWindLabel = '';
         this.windText.setAlpha(0);
+        this.windShaft.setAlpha(0);
+        this.windHead.setAlpha(0);
       }
       return;
     }
-    const label = `WIND ${windX > 0 ? '→' : '←'} ${Math.round(abs)}`;
-    if (label !== this.lastWindLabel) {
-      this.lastWindLabel = label;
-      this.windText.setText(label);
-      this.windText.setAlpha(0.8);
-    }
+
+    const right = windX > 0;
+    const length = 16 + Math.min(1, abs / 80) * 58;
+    const tailX = right ? 520 : 650;
+    this.lastWindLabel = 'wind';
+    this.windText.setAlpha(0.72);
+    this.windShaft
+      .setOrigin(right ? 0 : 1, 0.5)
+      .setPosition(tailX, 103)
+      .setDisplaySize(length, 6)
+      .setAlpha(0.88);
+    this.windHead
+      .setPosition(right ? tailX + length : tailX - length, 103)
+      .setFlipX(!right)
+      .setAlpha(0.95);
   }
 
   setGliding(on: boolean): void {
@@ -272,11 +357,7 @@ export class Hud {
       .setDepth(1300)
       .setAlpha(0);
 
-    const bg = scene.add.graphics();
-    bg.fillStyle(0x0b1420, 0.95);
-    bg.fillRoundedRect(-220, -46, 440, 92, 16);
-    bg.lineStyle(2, 0xffe9a8, 0.55);
-    bg.strokeRoundedRect(-220, -46, 440, 92, 16);
+    const bg = scene.add.nineslice(0, 0, 'ui-panel-gold', undefined, 440, 92, 18, 18, 18, 18);
     const kicker = scene.add
       .text(0, -22, kickerText, {
         fontFamily: FONT,
@@ -420,27 +501,19 @@ export class Hud {
   }
 
   private drawHealth(value: number): void {
-    const x = 470;
-    const y = 66;
-    const w = 200;
+    const w = 180;
     const h = 18;
     const ratio = value / this.maxHealth;
 
-    this.healthGfx.clear();
-    this.healthGfx.fillStyle(0x000000, 0.35);
-    this.healthGfx.fillRoundedRect(x, y, w, h, 9);
-
-    if (ratio > 0.005) {
-      const color =
-        ratio > 0.5
-          ? lerpColor(0xf7d154, 0x7ed957, (ratio - 0.5) * 2)
-          : lerpColor(0xff5d5d, 0xf7d154, ratio * 2);
-      const fillW = Math.max(10, w * ratio);
-      this.healthGfx.fillStyle(color, 1);
-      this.healthGfx.fillRoundedRect(x, y, fillW, h, Math.min(9, fillW / 2));
-      this.healthGfx.fillStyle(0xffffff, 0.2);
-      this.healthGfx.fillRoundedRect(x + 4, y + 3, Math.max(0, fillW - 8), 4, 2);
-    }
+    const color =
+      ratio > 0.5
+        ? lerpColor(0xf7d154, 0x7ed957, (ratio - 0.5) * 2)
+        : lerpColor(0xff5d5d, 0xf7d154, ratio * 2);
+    const fillW = Math.max(10, w * Math.max(0.005, ratio));
+    this.healthFill
+      .setDisplaySize(fillW, h)
+      .setTint(color)
+      .setVisible(ratio > 0.005);
 
     this.healthText.setText(`${Math.ceil(value)}`);
   }
