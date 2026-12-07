@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
-import { gearArt, getSkin, type GoatSkin, type Hip } from '../assets';
-import type { GearSetId } from '../data/gear';
+import { getSkin, type GoatSkin, type Hip } from '../assets';
 import { measureBottom } from '../util/measure';
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * Math.min(1, Math.max(0, t));
@@ -9,13 +8,7 @@ const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(
 /** The painted rig is authored a little larger than the old vector puppet. */
 const RIG_SCALE = 1.18;
 
-export interface GoatLook {
-  hat?: GearSetId;
-  body?: GearSetId;
-  hooves?: GearSetId;
-}
-
-type GoatState = 'idle' | 'crouch' | 'jump' | 'fall' | 'glide' | 'land';
+type GoatState = 'idle' | 'crouch' | 'jump' | 'fall' | 'land';
 type JumpKind = 'steep' | 'diagonal' | 'flat';
 
 interface VariantStyle {
@@ -43,14 +36,13 @@ const VARIANT_STYLES: VariantStyle[] = [
 interface LegRig {
   container: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Image;
-  boot: Phaser.GameObjects.Image;
   hip: Hip;
 }
 
 /**
  * The goat is a layered raster rig: body, four legs, tail, head, scarf and
- * gear overlays. Squash/stretch is anchored at the feet so the goat always
- * feels planted. Animation is a small state machine with weighted variants.
+ * bell. Squash/stretch is anchored at the feet so the goat always feels
+ * planted. Animation is a small state machine with weighted variants.
  */
 export class Goat {
   readonly scene: Phaser.Scene;
@@ -68,16 +60,13 @@ export class Goat {
   private readonly bodyC: Phaser.GameObjects.Container;
   private readonly torsoC: Phaser.GameObjects.Container;
   private readonly shadow: Phaser.GameObjects.Image;
-  private readonly cape: Phaser.GameObjects.Image;
   private readonly tail: Phaser.GameObjects.Image;
   private readonly scarf: Phaser.GameObjects.Image;
   private readonly bell: Phaser.GameObjects.Image;
   private readonly headC: Phaser.GameObjects.Container;
   private readonly head: Phaser.GameObjects.Image;
-  private readonly hat: Phaser.GameObjects.Image;
   private readonly legs: LegRig[] = [];
 
-  private look: GoatLook;
   private facing = 1;
   private sx = 1;
   private sy = 1;
@@ -93,20 +82,11 @@ export class Goat {
   private commonBag: number[] = [];
   private jumpKind: JumpKind = 'diagonal';
   private readonly bodyBaseY: number;
-  private capeBaseX: number;
-  private capeBaseY: number;
 
-  constructor(
-    scene: Phaser.Scene,
-    x: number,
-    y: number,
-    goatId: string,
-    look: GoatLook = {}
-  ) {
+  constructor(scene: Phaser.Scene, x: number, y: number, goatId: string) {
     this.scene = scene;
     this.x = x;
     this.y = y;
-    this.look = look;
     this.skin = getSkin(goatId);
 
     const skin = this.skin;
@@ -134,14 +114,7 @@ export class Goat {
     this.squash.add(this.rig);
     this.rig.add(this.bodyC);
 
-    // Body gear is created here but layered over the torso after the body.
-    const gear = skin.gear;
-    this.cape = scene.add
-      .image(gear.cape.socketX ?? 0, gear.cape.socketY ?? 0, gear.cape.key)
-      .setOrigin(0.5, 0.1)
-      .setDisplaySize(gear.cape.w, gear.cape.h);
-    this.capeBaseX = this.cape.scaleX;
-    this.capeBaseY = this.cape.scaleY;
+    const trim = skin.trim;
 
     this.tail = scene.add
       .image(skin.tail.socketX, skin.tail.socketY, skin.tail.key)
@@ -160,22 +133,21 @@ export class Goat {
       .image(0, 0, skin.body.key)
       .setDisplaySize(skin.body.w, skin.body.h);
     this.torsoC.add(body);
-    this.torsoC.add(this.cape);
 
     for (const hip of hips) {
       if (!hip.back) this.addLeg(hip);
     }
 
     this.scarf = scene.add
-      .image(gear.scarf.socketX ?? 0, gear.scarf.socketY ?? 0, gear.scarf.key)
+      .image(trim.scarf.socketX ?? 0, trim.scarf.socketY ?? 0, trim.scarf.key)
       .setOrigin(0.5, 0.4)
-      .setDisplaySize(gear.scarf.w, gear.scarf.h)
+      .setDisplaySize(trim.scarf.w, trim.scarf.h)
       .setTint(Number.parseInt(skin.scarf.slice(1), 16));
 
     this.bell = scene.add
-      .image(gear.bell.x ?? 0, gear.bell.y ?? 0, gear.bell.key)
+      .image(trim.bell.x ?? 0, trim.bell.y ?? 0, trim.bell.key)
       .setOrigin(0.5, 0.5)
-      .setDisplaySize(gear.bell.w, gear.bell.h);
+      .setDisplaySize(trim.bell.w, trim.bell.h);
 
     this.headC = scene.add.container(skin.head.socketX, skin.head.socketY);
     this.head = scene.add
@@ -183,17 +155,9 @@ export class Goat {
       .setOrigin(skin.head.originX, skin.head.originY)
       .setDisplaySize(skin.head.w, skin.head.h);
     this.headC.add(this.head);
-
-    this.hat = scene.add
-      .image(gear.hat.x ?? 0, gear.hat.y ?? 0, gear.hat.key)
-      .setOrigin(0.5, 0.9)
-      .setDisplaySize(gear.hat.w, gear.hat.h);
-    this.headC.add(this.hat);
     this.torsoC.add(this.headC);
     this.torsoC.add(this.scarf);
     this.torsoC.add(this.bell);
-
-    this.applyLook();
   }
 
   private addLeg(hip: Hip): void {
@@ -205,69 +169,9 @@ export class Goat {
       .image(0, 0, skin.leg.key)
       .setOrigin(skin.leg.originX, skin.leg.originY)
       .setDisplaySize(skin.leg.w, skin.leg.h);
-    const boot = this.scene.add
-      .image(0, skin.gear.boot.y ?? 0, skin.gear.boot.key)
-      .setOrigin(0.5, 0.5)
-      .setDisplaySize(skin.gear.boot.w, skin.gear.boot.h)
-      .setVisible(false);
     container.add(sprite);
-    container.add(boot);
     this.bodyC.add(container);
-    this.legs.push({ container, sprite, boot, hip });
-  }
-
-  private applyLook(): void {
-    const scarf = Number.parseInt(this.skin.scarf.slice(1), 16);
-    this.scarf.setTint(scarf);
-
-    // Gear art is authored against Bramble's proportions; scale it with the goat
-    // so Boulder's broad chest and Ibex's tall head stay covered.
-    const bodyScale = this.skin.body.w / 60;
-    const hoofScale = this.skin.leg.w / 18;
-
-    const bodyArt = gearArt('body', this.look.body);
-    this.cape.setVisible(bodyArt !== undefined);
-    if (bodyArt) {
-      this.cape
-        .setTexture(bodyArt.key)
-        .setDisplaySize(bodyArt.w * bodyScale, bodyArt.h * bodyScale)
-        .clearTint();
-    }
-    this.capeBaseX = this.cape.scaleX;
-    this.capeBaseY = this.cape.scaleY;
-
-    const hatArt = gearArt('hat', this.look.hat);
-    this.hat.setVisible(hatArt !== undefined);
-    if (hatArt) {
-      // Anchors are head-canvas fractions: caps perch on the skull top,
-      // goggles sit on the eye line. Convert to head-container space.
-      const head = this.skin.head;
-      const hs = head.w / 74;
-      const fx = hatArt.fx ?? 0.52;
-      const fy = hatArt.fy ?? 0.32;
-      this.hat
-        .setTexture(hatArt.key)
-        .setOrigin(0.5, 0.85)
-        .setPosition((fx - head.originX) * head.w, (fy - head.originY) * head.h)
-        .setDisplaySize(hatArt.w * hs, hatArt.h * hs)
-        .clearTint();
-    }
-
-    const hoofArt = gearArt('hooves', this.look.hooves);
-    for (const leg of this.legs) {
-      leg.boot.setVisible(hoofArt !== undefined);
-      if (hoofArt) {
-        leg.boot
-          .setTexture(hoofArt.key)
-          .setDisplaySize(hoofArt.w * hoofScale, hoofArt.h * hoofScale)
-          .clearTint();
-      }
-    }
-  }
-
-  setLook(look: GoatLook): void {
-    this.look = look;
-    this.applyLook();
+    this.legs.push({ container, sprite, hip });
   }
 
   setAimPower(power: number): void {
@@ -335,7 +239,7 @@ export class Goat {
     });
   }
 
-  update(dt: number, aiming: boolean, gliding = false): void {
+  update(dt: number, aiming: boolean): void {
     this.root.setPosition(this.x, this.y);
 
     this.shadow.setVisible(this.grounded);
@@ -350,11 +254,9 @@ export class Goat {
     const nextState: GoatState = stillLanding
       ? 'land'
       : !this.grounded
-        ? gliding
-          ? 'glide'
-          : this.vy > 35
-            ? 'fall'
-            : 'jump'
+        ? this.vy > 35
+          ? 'fall'
+          : 'jump'
         : aiming
           ? 'crouch'
           : 'idle';
@@ -394,8 +296,6 @@ export class Goat {
         (style.phase - 2.5) * 1.1;
     } else if (this.state === 'fall') {
       targetTilt += 3;
-    } else if (this.state === 'glide') {
-      targetTilt = -15;
     } else if (this.state === 'land') {
       bodyY += 1.5;
     }
@@ -426,9 +326,6 @@ export class Goat {
       } else if (this.state === 'fall') {
         rot = (leg.hip.back ? 0.16 : -0.13) + Math.sin(t * 9 + phase) * 0.16 * style.leg;
         yOff = Math.sin(t * 7 + phase) * 0.8;
-      } else if (this.state === 'glide') {
-        rot = leg.hip.back ? 0.55 : 0.22;
-        rot += Math.sin(t * 5 + phase) * 0.06 * style.leg;
       } else if (this.state === 'land') {
         rot = leg.hip.back ? 0.2 : -0.2;
       }
@@ -440,7 +337,6 @@ export class Goat {
     let tailRot = Math.sin(this.bobT * 2.0 + style.phase) * 0.06 * style.tail;
     if (this.state === 'crouch') tailRot = -0.1;
     else if (this.state === 'jump' || this.state === 'fall') tailRot = 0.25;
-    else if (this.state === 'glide') tailRot = 0.45;
     this.tail.rotation = tailRot;
 
     // Head: bob, lean with the pull, look into the jump.
@@ -457,9 +353,6 @@ export class Goat {
     } else if (this.state === 'fall') {
       headY = 1.4;
       headRot = 0.12;
-    } else if (this.state === 'glide') {
-      headY = -0.4;
-      headRot = -0.16;
     } else if (this.state === 'land') {
       headY = 1.2;
     }
@@ -469,18 +362,9 @@ export class Goat {
     // Scarf: base tilt follows the neck slope (mirrored with the rig flip),
     // and trails a little in the air.
     this.scarf.rotation =
-      this.state === 'glide' || this.state === 'fall'
+      this.state === 'fall'
         ? -0.18 + Math.sin(t * 6 + style.phase) * 0.06
         : -0.16 + Math.sin(this.bobT * 2.2 + style.phase) * 0.035;
-
-    // Cape spreads into a glide wing.
-    const glideT = this.state === 'glide' ? 1 : 0;
-    const capeSpread = 1 + glideT * 0.65;
-    this.cape.setScale(
-      this.capeBaseX * capeSpread,
-      this.capeBaseY * (1 + glideT * 0.28)
-    );
-    this.cape.rotation = glideT ? -0.18 : 0;
 
     // Squash/stretch, mirrored around the feet.
     if (aiming) {

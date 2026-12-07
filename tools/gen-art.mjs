@@ -28,7 +28,6 @@ import {
   prepareOutput,
 } from './art/core.mjs';
 import { buildAllGoats, drawBell, drawGoatShadow } from './art/goats.mjs';
-import { buildGear } from './art/gear.mjs';
 import { buildScenery } from './art/scenery.mjs';
 import { buildElements } from './art/elements.mjs';
 import { buildUi } from './art/ui.mjs';
@@ -82,7 +81,6 @@ async function main() {
   prepareOutput();
 
   drawGoatShadow();
-  buildGear();
   drawBell();
   buildAllGoats();
 
@@ -90,8 +88,8 @@ async function main() {
   buildElements();
   buildUi();
 
-  // Reuse the painted ibex head for the PWA icon.
-  drawIcons(HEAD_CANVASES.get('ibex') ?? HEAD_CANVASES.get('bramble'));
+  // Reuse the painted hero head for the PWA icon.
+  drawIcons(HEAD_CANVASES.get('bramble'));
 
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2));
   console.log(`Generated ${manifest.images.length} raster assets + manifest`);

@@ -606,129 +606,6 @@ function drawTail(def) {
 /* Portrait + mini                                                           */
 /* ------------------------------------------------------------------------- */
 
-function drawPortrait(def, head) {
-  const W = 96;
-  const H = 96;
-  const { c, ctx } = makeCanvas(W, H);
-
-  const bg = ctx.createRadialGradient(W * 0.5, H * 0.46, 5, W * 0.5, H * 0.5, W * 0.55);
-  bg.addColorStop(0, 'rgba(18,28,36,0.92)');
-  bg.addColorStop(0.72, 'rgba(18,28,36,0.70)');
-  bg.addColorStop(1, 'rgba(18,28,36,0)');
-  ctx.fillStyle = bg;
-  ctx.beginPath();
-  ctx.arc(W * 0.5, H * 0.5, W * 0.52, 0, Math.PI * 2);
-  ctx.fill();
-
-  const fit = Math.min((W * 0.86) / head.w, (H * 0.94) / head.h);
-  const dw = head.w * fit;
-  const dh = head.h * fit;
-  const dx = (W - dw) / 2 - W * 0.01;
-  const dy = (H - dh) / 2 - H * 0.07;
-  ctx.drawImage(head.c, dx, dy, dw, dh);
-
-  // Scarf band at the neck.
-  const sy = H * 0.80;
-  const grd = ctx.createLinearGradient(0, sy, 0, sy + H * 0.16);
-  grd.addColorStop(0, def.scarf);
-  grd.addColorStop(1, mixHex(def.scarf, '#1b1b1b', 0.3));
-  ctx.fillStyle = grd;
-  ctx.beginPath();
-  ctx.roundRect(W * 0.18, sy, W * 0.56, H * 0.13, H * 0.05);
-  ctx.fill();
-  ctx.fillStyle = mixHex(def.scarf, '#1b1b1b', 0.18);
-  ctx.beginPath();
-  ctx.moveTo(W * 0.26, sy + H * 0.10);
-  ctx.quadraticCurveTo(W * 0.20, sy + H * 0.28, W * 0.10, sy + H * 0.34);
-  ctx.quadraticCurveTo(W * 0.32, sy + H * 0.26, W * 0.42, sy + H * 0.13);
-  ctx.closePath();
-  ctx.fill();
-
-  const key = `goat-${def.id}-portrait`;
-  addImage(key, `art/goats/${def.id}-portrait.png`, W, H);
-  saveCanvas(c, `art/goats/${def.id}-portrait.png`);
-  return { key, c, w: W, h: H };
-}
-
-function drawMini(def, parts) {
-  const W = 84;
-  const H = 94;
-  const { c, ctx } = makeCanvas(W, H);
-  const bs = 0.58;
-  const bw = def.body.w * bs;
-  const bh = def.body.h * bs;
-  const bodyX = W * 0.46;
-  const bodyY = H * 0.58;
-  const legW = def.leg.w * bs;
-  const legH = def.leg.h * bs;
-  const hipY = bodyY + bh * 0.20;
-
-  // Rear legs first.
-  for (const hipF of [-0.30, -0.10]) {
-    ctx.drawImage(parts.leg.c, bodyX + bw * hipF - legW / 2, hipY, legW, legH);
-  }
-
-  // Tail.
-  ctx.drawImage(
-    parts.tail.c,
-    bodyX - bw * 0.46 - def.tail.w * bs * 0.5,
-    bodyY - bh * 0.10,
-    def.tail.w * bs,
-    def.tail.h * bs
-  );
-
-  // Body.
-  ctx.drawImage(parts.body.c, bodyX - bw / 2, bodyY - bh / 2, bw, bh);
-
-  // Front legs.
-  for (const hipF of [0.10, 0.30]) {
-    ctx.drawImage(parts.leg.c, bodyX + bw * hipF - legW / 2, hipY, legW, legH);
-  }
-
-  // Head, anchored at its neck origin.
-  const headW = def.head.w * bs;
-  const headH = def.head.h * bs;
-  const socketX = bodyX + bw * 0.28;
-  const socketY = bodyY - bh * 0.14;
-  const originX = 0.26;
-  const originY = 0.86;
-  ctx.drawImage(
-    parts.head.c,
-    socketX - headW * originX,
-    socketY - headH * originY,
-    headW,
-    headH
-  );
-
-  // Scarf.
-  ctx.fillStyle = def.scarf;
-  ctx.beginPath();
-  ctx.roundRect(socketX - bw * 0.10, socketY - bh * 0.03, bw * 0.38, bh * 0.17, bh * 0.05);
-  ctx.fill();
-  ctx.fillStyle = mixHex(def.scarf, '#1b1b1b', 0.2);
-  ctx.beginPath();
-  ctx.moveTo(socketX, socketY + bh * 0.10);
-  ctx.quadraticCurveTo(socketX - bw * 0.06, socketY + bh * 0.26, socketX - bw * 0.16, socketY + bh * 0.30);
-  ctx.quadraticCurveTo(socketX - bw * 0.03, socketY + bh * 0.20, socketX + bw * 0.06, socketY + bh * 0.10);
-  ctx.fill();
-
-  const key = `goat-${def.id}-mini`;
-  addImage(key, `art/goats/${def.id}-mini.png`, W, H);
-  saveCanvas(c, `art/goats/${def.id}-mini.png`);
-  return { key, c, w: W, h: H };
-}
-
-function mixHex(a, b, t) {
-  const pa = a.replace('#', '');
-  const pb = b.replace('#', '');
-  const ch = (s, i) => parseInt(s.slice(i, i + 2), 16);
-  const out = [0, 2, 4]
-    .map((i) => Math.round(ch(pa, i) + (ch(pb, i) - ch(pa, i)) * t))
-    .map((n) => n.toString(16).padStart(2, '0'))
-    .join('');
-  return `#${out}`;
-}
-
 /* ------------------------------------------------------------------------- */
 /* Build skins                                                               */
 /* ------------------------------------------------------------------------- */
@@ -739,8 +616,6 @@ export function buildGoat(def) {
   HEAD_CANVASES.set(def.id, head.c);
   const leg = drawLeg(def);
   const tail = drawTail(def);
-  const portrait = drawPortrait(def, head);
-  const mini = drawMini(def, { body, head, leg, tail });
 
   const bw = def.body.w;
   const bh = def.body.h;
@@ -790,15 +665,9 @@ export function buildGoat(def) {
       socketY: -bh * 0.10,
       scale: 1,
     },
-    portraitKey: portrait.key,
-    miniKey: mini.key,
-    mini: { w: mini.w, h: mini.h },
-    gear: {
+    trim: {
       scarf: { key: 'gear-scarf', w: 44, h: 26, socketX: bw * 0.28, socketY: -bh * 0.30 },
       bell: { key: 'goat-bell', w: 14, h: 16, x: bw * 0.28 + 12, y: -bh * 0.30 + 6 },
-      hat: { key: 'gear-hat', w: 36, h: 26, x: hw * (0.50 - originX) - hw * 0.01, y: -hh * 0.58 },
-      cape: { key: 'gear-cape', w: 48, h: 64, socketX: bw * 0.02, socketY: -bh * 0.46 },
-      boot: { key: 'gear-boot', w: 18, h: 16, y: lh * 0.72 },
     },
     shadow: { key: 'goat-shadow', w: 66 + def.weight * 8, h: 18 },
   };

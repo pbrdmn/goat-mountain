@@ -17,29 +17,17 @@ import {
   WORLD_LEFT,
   WORLD_RIGHT,
 } from '../constants';
-import { getSkin } from '../assets';
 import { BIOMES, biomeAtAltitude, biomeIndexAtAltitude, nextCampAltitude } from '../data/biomes';
-import {
-  GEAR_ITEM_BY_ID,
-  GEAR_SET_BY_ID,
-  GEAR_SETS,
-  SLOT_ORDER,
-  gearLook,
-} from '../data/gear';
-import { DEFAULT_GOAT, GOAT_BY_ID, type GoatDef } from '../data/goats';
+import { DEFAULT_GOAT } from '../data/goats';
 import { Backdrop } from '../objects/Backdrop';
-import { createCacheMarker, type CacheMarker } from '../objects/cacheMarker';
 import { Goat } from '../objects/Goat';
 import { createLedgeView } from '../objects/ledgeView';
-import { createRescueCage, type RescueCage } from '../objects/rescueCage';
 import { LedgeGenerator } from '../systems/LedgeGenerator';
-import { activeSetBonuses, computeModifiers, type Modifiers } from '../systems/Modifiers';
+import { computeModifiers, type Modifiers } from '../systems/Modifiers';
 import { SaveData, type SaveState } from '../systems/SaveData';
-import { RNG } from '../util/rng';
 import type { LedgeDef } from '../types';
 import { makeButton } from '../ui/Button';
 import { Hud } from '../ui/Hud';
-import { LoadoutPanel } from '../ui/LoadoutPanel';
 import { sfx } from '../util/audio';
 
 interface ClimbData {
@@ -101,16 +89,8 @@ export default class ClimbScene extends Phaser.Scene {
   private overlay?: Phaser.GameObjects.Container;
   private campTriggerAt = -1;
   private campLedge: LedgeDef | null = null;
-  private rescueCinematic = false;
-  private rescueCages = new Map<number, RescueCage>();
-  private cacheMarkers = new Map<number, CacheMarker>();
-  private selectedGoat: GoatDef = DEFAULT_GOAT;
   private mods!: Modifiers;
   private maxHealth = MAX_HEALTH;
-  private fallSaveUsed = false;
-  private gliding = false;
-  private glideHoldStart = 0;
-  private campGearSummary?: Phaser.GameObjects.Text;
 
   private gameOver = false;
   private firstLaunch = false;
@@ -149,14 +129,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.overlay = undefined;
     this.campTriggerAt = -1;
     this.campLedge = null;
-    this.rescueCinematic = false;
-    this.rescueCages = new Map();
-    this.cacheMarkers = new Map();
-    this.selectedGoat = DEFAULT_GOAT;
-    this.fallSaveUsed = false;
-    this.gliding = false;
-    this.glideHoldStart = 0;
-    this.campGearSummary = undefined;
     this.gameOver = false;
     this.firstLaunch = false;
     this.audioReady = false;
@@ -192,7 +164,7 @@ export default class ClimbScene extends Phaser.Scene {
       }
     }
 
-    this.mods = computeModifiers(this.save);
+    this.mods = computeModifiers();
     this.maxHealth = this.mods.maxHealth;
     this.health = this.maxHealth;
     this.bestAltitude = this.save.bestAltitude;
@@ -201,7 +173,6 @@ export default class ClimbScene extends Phaser.Scene {
   create(): void {
     const start = this.resolveStartLedge();
     this.gen.ensureAhead(start.topY);
-    this.selectedGoat = GOAT_BY_ID[this.save.goatId] ?? DEFAULT_GOAT;
 
     this.backdrop = new Backdrop(this, biomeAtAltitude(-start.topY / PPM));
 
@@ -213,13 +184,7 @@ export default class ClimbScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(900);
 
-    this.goat = new Goat(
-      this,
-      start.x,
-      start.topY,
-      this.selectedGoat.id,
-      gearLook(this.save.equipped)
-    );
+    this.goat = new Goat(this, start.x, start.topY, DEFAULT_GOAT.id);
     this.goat.grounded = true;
     this.currentLedge = start;
     this.fallApexY = start.topY;
@@ -229,11 +194,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.setBiome(startBiome.name, startBiome.id);
     this.hud.setMaxHealth(this.maxHealth);
     this.hud.setHealth(this.health);
-    this.hud.setGear(this.save.equipped);
     this.rerollWind();
-    this.hud.onOpenLoadout = () => {
-      if (!this.overlayOpen && !this.gameOver) this.openLoadout();
-    };
     this.hud.onToggleSound = () => {
       this.save.sound = !this.save.sound;
       SaveData.write(this.save);
@@ -250,8 +211,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.cameras.main.scrollY = this.camY;
     this.cameras.main.fadeIn(220, 11, 17, 24);
 
-    this.syncRescueCages();
-    this.syncCacheMarkers();
     this.syncVisibleLedges();
 
     this.input.on('pointerdown', this.onPointerDown, this);
@@ -305,24 +264,14 @@ export default class ClimbScene extends Phaser.Scene {
         frozen: scene.frozen,
         gameOver: scene.gameOver,
         overlayOpen: scene.overlayOpen,
-        rescueCinematic: scene.rescueCinematic,
         biome: scene.biomeId,
         ledges: scene.gen.ledges.length,
         viewCount: scene.ledgeViews.size,
         fps: Math.round(scene.game.loop.actualFps),
         camY: scene.cameras.main.scrollY,
-        goat: scene.selectedGoat.id,
-        rescued: [...scene.save.rescued],
+        goat: scene.goat.skin.id,
         maxHealth: scene.maxHealth,
-        gliding: scene.gliding,
         pointerDown: scene.pointerDown,
-        glideHoldMs: scene.glideHoldStart > 0 ? Math.round(performance.now() - scene.glideHoldStart) : -1,
-        fallSaveUsed: scene.fallSaveUsed,
-        glideUnlocked: scene.mods.glide,
-        fallSaveUnlocked: scene.mods.fallSave,
-        cacheMarkers: scene.cacheMarkers.size,
-        ownedGear: [...scene.save.ownedGear],
-        equipped: { ...scene.save.equipped },
         checkpoint: scene.save.checkpoint,
       }),
       openCamp: (index: number) => {
@@ -338,8 +287,6 @@ export default class ClimbScene extends Phaser.Scene {
         scene.camY = camp.topY - GAME_HEIGHT * CAMERA_ANCHOR;
         scene.cameras.main.scrollY = scene.camY;
         camp.campUsed = false;
-        scene.syncRescueCages();
-        scene.syncCacheMarkers();
         scene.syncVisibleLedges();
         scene.registerCamp(camp);
         scene.showCampToast(camp);
@@ -347,8 +294,6 @@ export default class ClimbScene extends Phaser.Scene {
       },
       teleport: (altM: number) => {
         scene.gen.ensureAhead(-altM * PPM);
-        scene.syncRescueCages();
-        scene.syncCacheMarkers();
         let best: LedgeDef | null = null;
         for (const l of scene.gen.ledges) {
           if (l.broken) continue;
@@ -396,70 +341,8 @@ export default class ClimbScene extends Phaser.Scene {
         scene.camY = best.topY - GAME_HEIGHT * CAMERA_ANCHOR;
         scene.cameras.main.scrollY = scene.camY;
         if (type === 'crumbly') best.crumbleT = 0.65;
-        if (type === 'rescue') {
-          scene.registerRescue(best);
-        }
         return true;
       },
-      rescueGoat: (id: string) => {
-        const l = scene.gen.ledges.find((x) => x.rescueId === id && !x.broken);
-        if (!l) return false;
-        scene.goat.x = l.x;
-        scene.goat.y = l.topY;
-        scene.goat.grounded = true;
-        scene.goat.vx = 0;
-        scene.goat.vy = 0;
-        scene.currentLedge = l;
-        scene.fallApexY = l.topY;
-        scene.camY = l.topY - GAME_HEIGHT * CAMERA_ANCHOR;
-        scene.cameras.main.scrollY = scene.camY;
-        scene.registerRescue(l);
-        return true;
-      },
-      toRescue: (id: string) => {
-        const l = scene.gen.ledges.find((x) => x.rescueId === id && !x.broken);
-        if (!l) return false;
-        scene.goat.x = l.x;
-        scene.goat.y = l.topY;
-        scene.goat.grounded = true;
-        scene.goat.vx = 0;
-        scene.goat.vy = 0;
-        scene.currentLedge = l;
-        scene.fallApexY = l.topY;
-        scene.camY = l.topY - GAME_HEIGHT * CAMERA_ANCHOR;
-        scene.cameras.main.scrollY = scene.camY;
-        return true;
-      },
-      toCache: (id: string) => {
-        const l = scene.gen.ledges.find((x) => x.cacheId === id && !x.broken);
-        if (!l) return false;
-        scene.goat.x = l.x;
-        scene.goat.y = l.topY;
-        scene.goat.grounded = true;
-        scene.goat.vx = 0;
-        scene.goat.vy = 0;
-        scene.currentLedge = l;
-        scene.fallApexY = l.topY;
-        scene.camY = l.topY - GAME_HEIGHT * CAMERA_ANCHOR;
-        scene.cameras.main.scrollY = scene.camY;
-        return true;
-      },
-      grantGear: (id: string) => {
-        const item = GEAR_ITEM_BY_ID[id];
-        if (!item) return false;
-        if (!scene.save.ownedGear.includes(id)) scene.save.ownedGear.push(id);
-        scene.save.equipped[item.slot] = id;
-        SaveData.write(scene.save);
-        scene.recomputeMods(true);
-        return true;
-      },
-      takeCache: (id: string) => {
-        const l = scene.gen.ledges.find((x) => x.cacheId === id && !x.broken);
-        if (!l) return false;
-        scene.collectCache(l);
-        return true;
-      },
-      openLoadout: () => scene.openLoadout(),
       kill: () => scene.die(),
     };
   }
@@ -487,13 +370,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.setWind(this.currentWindX());
     this.updateCampText(alt);
 
-    if (this.goat.grounded || !this.pointerDown || !this.mods.glide) {
-      this.gliding = false;
-    } else if (performance.now() - this.glideHoldStart > 180) {
-      this.gliding = true;
-    }
-    this.hud.setGliding(this.gliding);
-
     if (!this.frozen && !this.overlayOpen && !this.gameOver) {
       this.accumulator += dt;
       let guard = 0;
@@ -505,7 +381,7 @@ export default class ClimbScene extends Phaser.Scene {
     }
 
     if (!this.gameOver) {
-      this.goat.update(dt, this.aiming, this.gliding);
+      this.goat.update(dt, this.aiming);
     }
 
     let targetCam = this.goat.y - GAME_HEIGHT * CAMERA_ANCHOR;
@@ -520,12 +396,7 @@ export default class ClimbScene extends Phaser.Scene {
 
     this.drawTrail();
 
-    const before = this.gen.ledges.length;
     this.gen.ensureAhead(this.goat.y);
-    if (this.gen.ledges.length !== before) {
-      this.syncRescueCages();
-      this.syncCacheMarkers();
-    }
     this.syncVisibleLedges();
 
     this.animateCrumblyViews();
@@ -544,29 +415,8 @@ export default class ClimbScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * One unowned piece per biome for this run, chosen with a run-scoped RNG.
-   * Biomes whose set is already complete get no chest.
-   */
-  private buildCachePlan(): Map<string, string> {
-    const plan = new Map<string, string>();
-    const rng = new RNG((this.seed ^ 0x9e3779b9) >>> 0);
-    for (const set of GEAR_SETS) {
-      const missing = SLOT_ORDER.map((slot) => set.items[slot]).filter(
-        (item) => !this.save.ownedGear.includes(item.id)
-      );
-      if (!missing.length) continue;
-      const idx = Math.min(
-        missing.length - 1,
-        Math.floor(rng.range(0, missing.length))
-      );
-      plan.set(set.biomeId, missing[idx].id);
-    }
-    return plan;
-  }
-
   private resolveStartLedge(): LedgeDef {
-    this.gen = new LedgeGenerator(this.seed, this.buildCachePlan());
+    this.gen = new LedgeGenerator(this.seed);
     let start = this.gen.startLedge;
 
     if (this.startCampIndex > 0) {
@@ -621,16 +471,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.setCamp(`NEXT CAMP · ${d} m`);
   }
 
-  private syncRescueCages(): void {
-    for (const def of this.gen.ledges) {
-      if (def.type !== 'rescue' || !def.rescueId || this.rescueCages.has(def.id)) continue;
-      this.rescueCages.set(
-        def.id,
-        createRescueCage(this, def, this.save.rescued.includes(def.rescueId))
-      );
-    }
-  }
-
   /**
    * Ledge geometry lives in the generator, but painted views only exist near
    * the camera. At the Crown that keeps ~20 live containers instead of ~300.
@@ -680,102 +520,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.windHold = Math.random() < 0.5 ? -strength : strength;
   }
 
-  private recomputeMods(heal: boolean): void {
-    this.mods = computeModifiers(this.save);
-    this.maxHealth = this.mods.maxHealth;
-    this.health = heal ? this.maxHealth : Math.min(this.health, this.maxHealth);
-    this.hud.setMaxHealth(this.maxHealth);
-    this.hud.setHealth(this.health);
-    this.hud.setGear(this.save.equipped);
-    this.goat?.setLook(gearLook(this.save.equipped));
-  }
-
-  private syncCacheMarkers(): void {
-    for (const def of this.gen.ledges) {
-      if (def.type !== 'cache' || !def.cacheId || this.cacheMarkers.has(def.id)) continue;
-      if (this.save.ownedGear.includes(def.cacheId)) continue;
-      const marker = createCacheMarker(this, def);
-      if (marker) this.cacheMarkers.set(def.id, marker);
-    }
-  }
-
-  private collectCache(ledge: LedgeDef): void {
-    if (!ledge.cacheId) return;
-    const item = GEAR_ITEM_BY_ID[ledge.cacheId];
-    if (!item || this.save.ownedGear.includes(item.id)) return;
-
-    const before = activeSetBonuses(this.save).map((b) => `${b.setId}:${b.pieces}`);
-    this.save.ownedGear.push(item.id);
-
-    let equipped = false;
-    let blocked = false;
-    const currentId = this.save.equipped[item.slot];
-    const current = currentId ? GEAR_ITEM_BY_ID[currentId] : undefined;
-
-    if (!current || item.tier > current.tier) {
-      const active3 = activeSetBonuses(this.save).find((b) => b.pieces >= 3);
-      if (active3) {
-        const old = this.save.equipped[item.slot];
-        this.save.equipped[item.slot] = item.id;
-        const still3 = activeSetBonuses(this.save).some(
-          (b) => b.setId === active3.setId && b.pieces >= 3
-        );
-        if (still3) equipped = true;
-        else {
-          this.save.equipped[item.slot] = old;
-          blocked = true;
-        }
-      } else {
-        this.save.equipped[item.slot] = item.id;
-        equipped = true;
-      }
-    }
-
-    SaveData.write(this.save);
-    this.recomputeMods(false);
-
-    const set = GEAR_SET_BY_ID[item.setId];
-    const detail = equipped
-      ? `Equipped · ${set?.name ?? ''}`
-      : blocked
-        ? 'Stashed · would break a set bonus'
-        : 'Stashed · change at camp';
-    this.hud.showUpgrade(item.name, detail, equipped ? 'NEW UPGRADE' : 'GEAR FOUND');
-    sfx.perfect();
-
-    const marker = this.cacheMarkers.get(ledge.id);
-    marker?.collect();
-    this.cacheMarkers.delete(ledge.id);
-
-    const after = activeSetBonuses(this.save);
-    const newBonus = after.find((b) => !before.includes(`${b.setId}:${b.pieces}`));
-    if (newBonus) {
-      this.time.delayedCall(700, () =>
-        this.hud.showBanner('SET BONUS', `${newBonus.name} ${newBonus.pieces}/3`)
-      );
-    }
-  }
-
-  private campGearText(): string {
-    const bonuses = activeSetBonuses(this.save);
-    return bonuses.length
-      ? `Gear · ${bonuses.map((b) => `${b.name} ${b.pieces}/3`).join(' · ')}`
-      : 'Gear · no set bonus';
-  }
-
-  private updateCampGearSummary(): void {
-    this.campGearSummary?.setText(this.campGearText());
-  }
-
-  private openLoadout(): void {
-    new LoadoutPanel(this, this.save, {
-      onChange: () => {
-        this.recomputeMods(true);
-        this.updateCampGearSummary();
-      },
-    });
-  }
-
   private animateCrumblyViews(): void {
     for (const l of this.gen.ledges) {
       if (l.type !== 'crumbly' || l.broken) continue;
@@ -797,7 +541,7 @@ export default class ClimbScene extends Phaser.Scene {
     pointer: Phaser.Input.Pointer,
     currentlyOver: Phaser.GameObjects.GameObject[]
   ): void {
-    if (this.overlayOpen || this.gameOver || this.rescueCinematic) return;
+    if (this.overlayOpen || this.gameOver) return;
     if (currentlyOver && currentlyOver.length > 0) return;
 
     sfx.unlock();
@@ -822,8 +566,6 @@ export default class ClimbScene extends Phaser.Scene {
         this.awardPerfect();
       }
       this.beginAim(pointer.x, pointer.y);
-    } else {
-      this.glideHoldStart = now;
     }
   }
 
@@ -847,7 +589,6 @@ export default class ClimbScene extends Phaser.Scene {
 
   private onPointerUp(): void {
     this.pointerDown = false;
-    this.gliding = false;
     if (!this.aiming) return;
     // A tap too brief to be a deliberate pull never launches.
     if (performance.now() - this.aimStartedAt < MIN_AIM_HOLD_MS) {
@@ -860,7 +601,7 @@ export default class ClimbScene extends Phaser.Scene {
   }
 
   private beginAim(x: number, y: number): void {
-    if (this.overlayOpen || this.gameOver || this.rescueCinematic || !this.goat.grounded) return;
+    if (this.overlayOpen || this.gameOver || !this.goat.grounded) return;
     this.aiming = true;
     this.rerollWind();
     this.aimStartedAt = performance.now();
@@ -1007,10 +748,8 @@ export default class ClimbScene extends Phaser.Scene {
 
     const prevY = this.goat.y;
     const windX = this.currentWindX();
-    this.goat.vx += windX * (1 - this.mods.windResist) * dt;
-    const gravity = this.gliding ? GRAVITY * 0.32 : GRAVITY;
-    this.goat.vy += gravity * dt;
-    if (this.gliding) this.goat.vy = Math.min(this.goat.vy, 250);
+    this.goat.vx += windX * dt;
+    this.goat.vy += GRAVITY * dt;
     this.goat.x += this.goat.vx * dt;
     this.goat.y += this.goat.vy * dt;
 
@@ -1091,22 +830,11 @@ export default class ClimbScene extends Phaser.Scene {
     this.dust(this.goat.x, this.goat.y, 0xfff3d0, 200, 340, 9);
 
     if (damage > 0) {
-      const lethal = this.health - damage <= 0;
-      if (lethal && this.mods.fallSave && !this.fallSaveUsed) {
-        this.fallSaveUsed = true;
-        this.health = 1;
-        this.flow = 0;
-        this.hud.flashDamage(damage);
-        this.hud.showBanner('SAVED', 'Lucky Feather');
-        this.cameras.main.shake(220, 0.012);
-        sfx.perfect();
-      } else {
-        this.health = Math.max(0, this.health - damage);
-        this.flow = 0;
-        this.hud.flashDamage(damage);
-        this.cameras.main.shake(180, Math.min(0.014, damage / 8000));
-        sfx.hurt();
-      }
+      this.health = Math.max(0, this.health - damage);
+      this.flow = 0;
+      this.hud.flashDamage(damage);
+      this.cameras.main.shake(180, Math.min(0.014, damage / 8000));
+      sfx.hurt();
     } else {
       sfx.land();
       if (!perfect) this.flow = 0;
@@ -1124,19 +852,7 @@ export default class ClimbScene extends Phaser.Scene {
       this.campTriggerAt = this.realTime + 0.75;
     }
 
-    if (ledge.type === 'cache' && ledge.cacheId) {
-      this.collectCache(ledge);
-    }
-
-    if (
-      ledge.type === 'rescue' &&
-      ledge.rescueId &&
-      !this.save.rescued.includes(ledge.rescueId)
-    ) {
-      this.registerRescue(ledge);
-    }
-
-    if (!this.rescueCinematic && this.pointerDown) {
+    if (this.pointerDown) {
       this.beginAim(this.pointerX, this.pointerY);
     }
 
@@ -1210,54 +926,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.setHealth(this.health);
   }
 
-  private registerRescue(ledge: LedgeDef): void {
-    if (!ledge.rescueId) return;
-    const isNew = !this.save.rescued.includes(ledge.rescueId);
-    ledge.rescueUsed = true;
-    if (!isNew) return;
-
-    this.save.rescued.push(ledge.rescueId);
-    SaveData.write(this.save);
-    this.startRescueSequence(ledge);
-  }
-
-  private startRescueSequence(ledge: LedgeDef): void {
-    if (this.rescueCinematic || this.overlayOpen || this.gameOver) return;
-
-    this.cancelAim();
-    this.aiming = false;
-    this.pointerDown = false;
-    this.rescueCinematic = true;
-    this.frozen = true;
-    this.campTriggerAt = -1;
-    this.campLedge = null;
-    this.backdrop.setPaused(true);
-    this.hud.hideHint();
-    this.hud.hideBanner();
-
-    const cage = this.rescueCages.get(ledge.id);
-    sfx.cage();
-    this.cameras.main.shake(160, 0.004);
-    this.time.delayedCall(60, () => cage?.collapse());
-    this.time.delayedCall(380, () => {
-      cage?.releaseGoat();
-      sfx.bleat();
-      this.dust(ledge.x, ledge.topY - 24, 0xfff3d0, 20, 160, 10);
-    });
-    this.time.delayedCall(1600, () => {
-      this.rescueCinematic = false;
-      this.backdrop.setPaused(false);
-      const goat = ledge.rescueId ? GOAT_BY_ID[ledge.rescueId] : undefined;
-      if (goat) {
-        this.hud.showToast('CAGE UNLOCKED', goat.name, goat.tagline, {
-          portraitKey: getSkin(goat.id).portraitKey,
-          tint: goat.scarf,
-          hold: 4500,
-        });
-      }
-    });
-  }
-
   private die(): void {
     if (this.gameOver) return;
     this.gameOver = true;
@@ -1281,7 +949,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.cameras.main.shake(420, 0.02);
 
     this.goat.grounded = false;
-    this.goat.update(0, false, false);
+    this.goat.update(0, false);
     this.tweens.add({
       targets: this.goat.root,
       angle: 220,
@@ -1303,7 +971,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.showToast(
       'CAMPFIRE',
       biome.name,
-      `Saved · Health restored · ${this.campGearText()}`,
+      'Saved · Health restored',
       { hold: 4000 }
     );
     sfx.camp();
@@ -1448,10 +1116,9 @@ export default class ClimbScene extends Phaser.Scene {
       const vx = ux * speed;
       const vy = uy * speed;
 
-      // Short trajectory preview — deliberately not the whole arc.
-      const previewWind = this.mods.windPreview
-        ? this.currentWindX() * (1 - this.mods.windResist)
-        : 0;
+      // Short trajectory preview — deliberately not the whole arc. Wind is
+      // held for the jump, so the dots show the true drift.
+      const previewWind = this.currentWindX();
       const steps = Math.round(26 * this.mods.preview);
       for (let i = 0; i < steps; i += 1) {
         const t = i * 0.028;

@@ -7,8 +7,6 @@ export type LedgeType =
   | 'moving'
   | 'spring'
   | 'camp'
-  | 'rescue'
-  | 'cache'
   | 'ground';
 
 export type WeatherKind = 'petals' | 'wind' | 'dust' | 'snow' | 'sparks';
@@ -31,7 +29,6 @@ export interface Biome {
   weatherColor: number;
   ambient: number;
   wind: number;
-  set: string;
   ledgeTypes: LedgeType[];
 }
 
@@ -44,9 +41,6 @@ export interface LedgeDef {
   biomeId: BiomeId;
   campIndex?: number;
   campUsed?: boolean;
-  rescueId?: string;
-  rescueUsed?: boolean;
-  cacheId?: string;
   broken?: boolean;
   crumbleT?: number;
   movePhase?: number;

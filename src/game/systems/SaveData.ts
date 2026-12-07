@@ -1,33 +1,7 @@
 import type { Checkpoint } from '../types';
-import type { GearSlot } from '../data/gear';
 
 const KEY = 'goat-mountain-save-v1';
-const VERSION = 3;
-
-/**
- * v2 stored gear slots as `feet` / `back`; v3 renamed them to `hooves` / `body`
- * to match the in-game HEAD / BODY / HOOVES loadout. Item ids follow the slot,
- * e.g. `clover-feet` -> `clover-hooves`.
- */
-const LEGACY_SLOT: Record<string, GearSlot> = { feet: 'hooves', back: 'body' };
-
-function migrateSlotId(id: string): string {
-  return id.replace(/-(feet|back)$/, (_m, slot: string) => `-${LEGACY_SLOT[slot] ?? slot}`);
-}
-
-function migrateEquipped(
-  raw: Record<string, string | null> | undefined
-): Record<GearSlot, string | null> {
-  const out = emptyEquipped();
-  if (!raw) return out;
-  for (const [slot, id] of Object.entries(raw)) {
-    const next = (LEGACY_SLOT[slot] ?? slot) as GearSlot;
-    if (next === 'head' || next === 'body' || next === 'hooves') {
-      out[next] = id ? migrateSlotId(id) : null;
-    }
-  }
-  return out;
-}
+const VERSION = 4;
 
 export interface SaveState {
   version: number;
@@ -37,69 +11,46 @@ export interface SaveState {
   totalPerfects: number;
   runs: number;
   sound: boolean;
-  goatId: string;
-  rescued: string[];
-  ownedGear: string[];
-  equipped: Record<GearSlot, string | null>;
 }
 
-const DEFAULTS: SaveState = {
-  version: VERSION,
-  seed: 1,
-  bestAltitude: 0,
-  checkpoint: null,
-  totalPerfects: 0,
-  runs: 0,
-  sound: true,
-  goatId: 'bramble',
-  rescued: [],
-  ownedGear: [],
-  equipped: { head: null, body: null, hooves: null },
-};
-
-function emptyEquipped(): Record<GearSlot, string | null> {
-  return { head: null, body: null, hooves: null };
+function freshSave(): SaveState {
+  return {
+    version: VERSION,
+    seed: SaveData.newSeed(),
+    bestAltitude: 0,
+    checkpoint: null,
+    totalPerfects: 0,
+    runs: 0,
+    sound: true,
+  };
 }
 
 export const SaveData = {
+  /** v4 dropped gear, rescues and goat selection; legacy fields are ignored. */
   load(): SaveState {
     try {
       const raw = localStorage.getItem(KEY);
-      if (!raw) return { ...DEFAULTS, seed: SaveData.newSeed(), equipped: emptyEquipped() };
-
-      const parsed = JSON.parse(raw) as Partial<SaveState> & { version?: number };
-      const v = parsed.version ?? 1;
-      const checkpoint = parsed.checkpoint ? { ...parsed.checkpoint } : null;
-
-      const state: SaveState = {
-        ...DEFAULTS,
-        ...parsed,
+      if (!raw) return freshSave();
+      const parsed = JSON.parse(raw) as Partial<SaveState>;
+      return {
         version: VERSION,
-        checkpoint,
+        seed: typeof parsed.seed === 'number' ? parsed.seed : freshSave().seed,
+        bestAltitude: parsed.bestAltitude ?? 0,
+        checkpoint: parsed.checkpoint ?? null,
+        totalPerfects: parsed.totalPerfects ?? 0,
+        runs: parsed.runs ?? 0,
         sound: parsed.sound !== false,
-        goatId: parsed.goatId || 'bramble',
-        rescued: Array.isArray(parsed.rescued) ? parsed.rescued : [],
-        ownedGear:
-          v >= 2 && Array.isArray(parsed.ownedGear)
-            ? parsed.ownedGear.map(migrateSlotId)
-            : [],
-        equipped: migrateEquipped(
-          parsed.equipped as Record<string, string | null> | undefined
-        ),
       };
-
-      if (v < VERSION) SaveData.write(state);
-      return state;
     } catch {
-      return { ...DEFAULTS, seed: SaveData.newSeed(), equipped: emptyEquipped() };
+      return freshSave();
     }
   },
 
-  write(state: SaveState): void {
+  write(save: SaveState): void {
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      localStorage.setItem(KEY, JSON.stringify(save));
     } catch {
-      // Storage can be unavailable in private browsing; the game still runs.
+      // Storage unavailable: the session simply isn't persisted.
     }
   },
 
@@ -107,11 +58,11 @@ export const SaveData = {
     try {
       localStorage.removeItem(KEY);
     } catch {
-      // ignore
+      // Nothing to clear.
     }
   },
 
   newSeed(): number {
-    return (Math.random() * 0xffffffff) >>> 0;
+    return Math.floor(Math.random() * 0x7fffffff);
   },
 };
