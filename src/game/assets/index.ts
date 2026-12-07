@@ -31,9 +31,11 @@ export interface Hip {
   phase: number;
 }
 
-export interface LegPart extends BodyPart {
-  originX: number;
-  originY: number;
+export interface LegParts {
+  /** Upper leg segment; rotates at the hip. */
+  thigh: BodyPart;
+  /** Lower leg + hoof; rotates at the knee (child of the thigh). */
+  shin: BodyPart;
   hips: Hip[];
 }
 
@@ -45,50 +47,20 @@ export interface TailPart extends BodyPart {
   scale: number;
 }
 
-export interface GearPart extends BodyPart {
-  socketX?: number;
-  socketY?: number;
-  x?: number;
-  y?: number;
-}
-
-export interface GearArt {
-  key: string;
-  w: number;
-  h: number;
-  /** Head-canvas anchor fractions (hat only): where the anchor point sits. */
-  fx?: number;
-  fy?: number;
-}
-
-export type GearArtSlot = 'hat' | 'body' | 'hooves';
-
 export interface GoatSkin {
   id: string;
   name: string;
-  scarf: string;
   weight: number;
   body: BodyPart;
   head: HeadPart;
-  leg: LegPart;
+  leg: LegParts;
   tail: TailPart;
-  portraitKey: string;
-  miniKey: string;
-  mini: { w: number; h: number };
-  gear: {
-    scarf: GearPart;
-    bell: GearPart;
-    hat: GearPart;
-    cape: GearPart;
-    boot: GearPart;
-  };
   shadow: { key: string; w: number; h: number };
 }
 
 export interface AssetManifest {
   images: ImageEntry[];
   skins: Record<string, GoatSkin>;
-  gear: Record<GearArtSlot, Record<string, GearArt>>;
   env: {
     sky: Record<string, string>;
     ledge: Record<string, string>;
@@ -107,12 +79,6 @@ export const DEFAULT_SKIN = SKINS.bramble;
 
 export function getSkin(id: string | undefined): GoatSkin {
   return (id && SKINS[id]) || DEFAULT_SKIN;
-}
-
-/** Per-set gear art for a slot, or undefined when that set/slot has no art. */
-export function gearArt(slot: GearArtSlot, setId: string | undefined): GearArt | undefined {
-  if (!setId) return undefined;
-  return MANIFEST.gear?.[slot]?.[setId];
 }
 
 export function imageEntry(key: string): ImageEntry | undefined {

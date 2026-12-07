@@ -1,11 +1,5 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, MAX_HEALTH } from '../constants';
-import {
-  GEAR_ITEM_BY_ID,
-  GEAR_SET_BY_ID,
-  SLOT_ORDER,
-  type GearSlot,
-} from '../data/gear';
 
 const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
 const SERIF = 'Georgia, "Times New Roman", serif';
@@ -39,7 +33,6 @@ interface TextOpts {
 
 export class Hud {
   onToggleSound?: () => boolean;
-  onOpenLoadout?: () => void;
 
   private scene: Phaser.Scene;
   private panel: Phaser.GameObjects.NineSlice;
@@ -52,13 +45,7 @@ export class Hud {
   private flowText: Phaser.GameObjects.Text;
   private windShaft: Phaser.GameObjects.Image;
   private windHead: Phaser.GameObjects.Image;
-  private gearChips: {
-    chip: Phaser.GameObjects.Image;
-    icon: Phaser.GameObjects.Image;
-    slot: GearSlot;
-  }[] = [];
   private toastBox?: Phaser.GameObjects.Container;
-  private glideText: Phaser.GameObjects.Text;
   private healthBg: Phaser.GameObjects.Image;
   private healthFill: Phaser.GameObjects.Image;
   private healthText: Phaser.GameObjects.Text;
@@ -69,7 +56,6 @@ export class Hud {
   private bannerSub: Phaser.GameObjects.Text;
   private damageFlash: Phaser.GameObjects.Rectangle;
   private soundText: Phaser.GameObjects.Text;
-  private upgradeBox?: Phaser.GameObjects.Container;
 
   private lastAlt = -1;
   private lastBest = -1;
@@ -139,23 +125,6 @@ export class Hud {
       originY: 0.5,
     });
 
-    // Gear medallions under the health pill: tap to open the loadout.
-    this.gearChips = SLOT_ORDER.map((slot, i) => {
-      const chip = scene.add
-        .image(392 + i * 36, 88, 'ui-chip')
-        .setDisplaySize(28, 28)
-        .setScrollFactor(0)
-        .setDepth(1002)
-        .setInteractive({ useHandCursor: true });
-      const icon = scene.add
-        .image(392 + i * 36 + 6.5, 88 + 6.5, `gear-icon-${slot}`)
-        .setDisplaySize(15, 15)
-        .setScrollFactor(0)
-        .setDepth(1003);
-      chip.on('pointerup', () => this.onOpenLoadout?.());
-      return { chip, icon, slot };
-    });
-
     this.flowText = this.makeText(360, 146, '', 18, 0xffe9a8, {
       bold: true,
       letterSpacing: 2,
@@ -177,12 +146,6 @@ export class Hud {
       .setDepth(1001)
       .setTint(0xd8e9b4)
       .setAlpha(0);
-
-    this.glideText = this.makeText(360, 170, 'GLIDING', 11, 0xd8d0ff, {
-      letterSpacing: 4,
-      originX: 0.5,
-      originY: 0,
-    }).setAlpha(0);
 
     // Hint pill near the bottom.
     this.hintBox = scene.add.container(360, GAME_HEIGHT - 132).setScrollFactor(0).setDepth(1150);
@@ -360,65 +323,6 @@ export class Hud {
       .setAlpha(0.95);
   }
 
-  setGliding(on: boolean): void {
-    const alpha = on ? 0.85 : 0;
-    if (this.glideText.alpha !== alpha) this.glideText.setAlpha(alpha);
-  }
-
-  showUpgrade(name: string, detail: string, kickerText = 'NEW UPGRADE'): void {
-    if (this.upgradeBox) this.upgradeBox.destroy();
-    const scene = this.scene;
-    const box = scene.add
-      .container(360, 240)
-      .setScrollFactor(0)
-      .setDepth(1300)
-      .setAlpha(0);
-
-    const bg = scene.add.nineslice(0, 0, 'ui-panel-gold', undefined, 440, 92, 18, 18, 18, 18);
-    const kicker = scene.add
-      .text(0, -22, kickerText, {
-        fontFamily: FONT,
-        fontSize: '11px',
-        color: '#ffe9a8',
-        letterSpacing: 4,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-    const title = scene.add
-      .text(0, 3, name, {
-        fontFamily: SERIF,
-        fontSize: '23px',
-        fontStyle: 'bold',
-        color: '#f5efe2',
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-    const sub = scene.add
-      .text(0, 31, detail, {
-        fontFamily: FONT,
-        fontSize: '11px',
-        color: '#bfd2dd',
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-    box.add([bg, kicker, title, sub]);
-
-    this.upgradeBox = box;
-    scene.tweens.add({
-      targets: box,
-      alpha: 1,
-      y: 250,
-      duration: 220,
-      hold: 1500,
-      yoyo: true,
-      ease: 'Sine.easeOut',
-      onComplete: () => {
-        box.destroy();
-        if (this.upgradeBox === box) this.upgradeBox = undefined;
-      },
-    });
-  }
-
   setFlow(streak: number): void {
     if (streak === this.lastFlow) return;
     this.lastFlow = streak;
@@ -517,35 +421,21 @@ export class Hud {
     this.soundText.setAlpha(on ? 0.75 : 0.5);
   }
 
-  /** Refresh the in-bar gear medallions from the equipped loadout. */
-  setGear(equipped: Record<GearSlot, string | null>): void {
-    for (const g of this.gearChips) {
-      const id = equipped[g.slot];
-      const item = id ? GEAR_ITEM_BY_ID[id] : undefined;
-      const set = item ? GEAR_SET_BY_ID[item.setId] : undefined;
-      g.chip
-        .setTexture(set ? 'ui-chip-selected' : 'ui-chip')
-        .setTint(set ? set.color : 0xffffff)
-        .setAlpha(set ? 1 : 0.4);
-      g.icon.setAlpha(set ? 1 : 0.35);
-    }
-  }
-
   /**
    * Compact auto-dismissing card: slides up, holds, fades. Used for camp
-   * checkpoints and rescues so neither interrupts the climb.
+   * checkpoints so the climb never stops for a campfire.
    */
   showToast(
     kicker: string,
     title: string,
     line: string,
-    opts: { portraitKey?: string; tint?: number; hold?: number } = {}
+    opts: { hold?: number } = {}
   ): void {
     const scene = this.scene;
     if (this.toastBox) this.toastBox.destroy();
 
     const hold = opts.hold ?? 4000;
-    const w = opts.portraitKey ? 460 : 400;
+    const w = 400;
     const box = scene.add
       .container(360, GAME_HEIGHT - 236)
       .setScrollFactor(0)
@@ -554,51 +444,37 @@ export class Hud {
     const bg = scene.add.nineslice(0, 0, 'ui-panel', undefined, w, 120, 20, 20, 20, 20);
     box.add(bg);
 
-    const parts: Phaser.GameObjects.GameObject[] = [];
-    const leftAligned = !!opts.portraitKey;
-    if (opts.portraitKey) {
-      parts.push(
-        scene.add
-          .image(-w / 2 + 58, 0, 'ui-chip-selected')
-          .setDisplaySize(64, 64)
-          .setTint(opts.tint ?? 0xffffff),
-        scene.add.image(-w / 2 + 58, 0, opts.portraitKey).setDisplaySize(50, 50)
-      );
-    }
-    const tx = leftAligned ? -w / 2 + 106 : 0;
-    const originX = leftAligned ? 0 : 0.5;
-
     const kick = scene.add
-      .text(tx, -34, kicker.toUpperCase(), {
+      .text(0, -34, kicker.toUpperCase(), {
         fontFamily: FONT,
         fontSize: '10px',
         color: '#bfd2dd',
         letterSpacing: 4,
       })
-      .setOrigin(originX, 0.5)
+      .setOrigin(0.5, 0.5)
       .setResolution(2);
     const titleText = scene.add
-      .text(tx, -4, title.toUpperCase(), {
+      .text(0, -4, title.toUpperCase(), {
         fontFamily: SERIF,
         fontSize: '24px',
         fontStyle: 'bold',
         color: '#f5efe2',
         letterSpacing: 2,
       })
-      .setOrigin(originX, 0.5)
+      .setOrigin(0.5, 0.5)
       .setResolution(2);
     const lineText = scene.add
-      .text(tx, 28, line, {
+      .text(0, 28, line, {
         fontFamily: FONT,
         fontSize: '12px',
         color: '#9fb5c4',
-        align: leftAligned ? 'left' : 'center',
-        wordWrap: { width: w - 130 },
+        align: 'center',
+        wordWrap: { width: w - 60 },
       })
-      .setOrigin(originX, 0.5)
+      .setOrigin(0.5, 0.5)
       .setResolution(2);
 
-    box.add([kick, titleText, lineText, ...parts]);
+    box.add([kick, titleText, lineText]);
     this.toastBox = box;
 
     scene.tweens.add({

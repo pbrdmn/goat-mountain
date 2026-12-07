@@ -111,58 +111,6 @@ function chipTexture(key, selected) {
   manifest.ui[key] = { key, w: W, h: H };
 }
 
-function chipCardTexture(key, selected) {
-  const W = 96;
-  const H = 128;
-  const { c, ctx } = makeCanvas(W, H);
-  ctx.fillStyle = 'rgba(14,34,26,0.90)';
-  ctx.beginPath();
-  ctx.roundRect(3, 3, W - 6, H - 6, 12);
-  ctx.fill();
-  ctx.strokeStyle = selected ? '#ffe9a8' : 'rgba(216,182,106,0.28)';
-  ctx.lineWidth = selected ? 2.5 : 1.5;
-  ctx.stroke();
-  addImage(key, `art/ui/${key}.png`, W, H);
-  saveCanvas(c, `art/ui/${key}.png`);
-  manifest.ui[key] = { key, w: W, h: H };
-}
-
-function gearIcon(slot) {
-  const W = 40;
-  const H = 40;
-  const { c, ctx } = makeCanvas(W, H);
-  ctx.fillStyle = '#f5efe2';
-  if (slot === 'head') {
-    // A little cap.
-    ctx.beginPath();
-    ctx.roundRect(8, 22, 24, 6, 3);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.roundRect(13, 8, 14, 16, 6);
-    ctx.fill();
-  } else if (slot === 'hooves') {
-    // A hoofed boot.
-    ctx.beginPath();
-    ctx.roundRect(12, 7, 12, 20, 3);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.roundRect(10, 25, 22, 7, 3);
-    ctx.fill();
-  } else {
-    // A body / cape.
-    ctx.beginPath();
-    ctx.moveTo(9, 8);
-    ctx.lineTo(31, 8);
-    ctx.lineTo(20, 32);
-    ctx.closePath();
-    ctx.fill();
-  }
-  const key = `gear-icon-${slot}`;
-  addImage(key, `art/ui/${key}.png`, W, H);
-  saveCanvas(c, `art/ui/${key}.png`);
-  manifest.ui[key] = { key, w: W, h: H };
-}
-
 function drawBar(key, fill) {
   const W = 128;
   const H = 32;
@@ -343,12 +291,7 @@ export function buildUi() {
   buttonTexture('ui-button-secondary', false);
   chipTexture('ui-chip', false);
   chipTexture('ui-chip-selected', true);
-  chipCardTexture('ui-chip-card', false);
-  chipCardTexture('ui-chip-card-selected', true);
   drawBar('ui-bar-bg', false);
   drawBar('ui-bar-fill', true);
   drawOrnament();
-  gearIcon('head');
-  gearIcon('hooves');
-  gearIcon('body');
 }

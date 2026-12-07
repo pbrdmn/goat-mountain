@@ -117,20 +117,6 @@ class SoundEngine {
     this.tone(90, 0.18, 'sawtooth', 0.05, 45);
   }
 
-  cage(): void {
-    if (!this.ready()) return;
-    this.tone(1400, 0.05, 'square', 0.03, 900);
-    this.timeout(() => this.noiseBurst(0.16, 1800, 0.09), 30);
-    this.timeout(() => this.tone(220, 0.22, 'triangle', 0.09, 110), 70);
-    this.timeout(() => this.tone(1800, 0.12, 'square', 0.025, 1200), 120);
-  }
-
-  bleat(): void {
-    if (!this.ready()) return;
-    this.tone(520, 0.14, 'sawtooth', 0.035, 430);
-    this.timeout(() => this.tone(450, 0.16, 'sawtooth', 0.03, 360), 80);
-  }
-
   private ready(): boolean {
     if (!this.ctx || !this.master || !this._enabled) return false;
     if (this.ctx.state === 'suspended') void this.ctx.resume();

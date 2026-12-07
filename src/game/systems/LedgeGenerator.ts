@@ -8,8 +8,6 @@ import {
   WORLD_RIGHT,
 } from '../constants';
 import { BIOMES, biomeAtAltitude } from '../data/biomes';
-import { CACHE_PLAN } from '../data/gear';
-import { RESCUE_GOATS } from '../data/goats';
 import type { LedgeDef, LedgeType } from '../types';
 import { isReachable } from '../util/ballistics';
 import { RNG } from '../util/rng';
@@ -29,12 +27,8 @@ export class LedgeGenerator {
   private highest: LedgeDef;
   private nextCampIndex = 1;
   private campsPlaced = 0;
-  private nextRescueIndex = 0;
-  private cachesPlaced = new Set<string>();
-  private readonly cachePlan: Map<string, string>;
 
-  constructor(seed: number, cachePlan: Map<string, string> = new Map()) {
-    this.cachePlan = cachePlan;
+  constructor(seed: number) {
     this.rng = new RNG(seed);
 
     const ground: LedgeDef = {
@@ -128,8 +122,6 @@ export class LedgeGenerator {
     const placeCamp =
       this.nextCampIndex <= BIOMES.length - 1 && nextAltM >= boundary;
     let campIndex: number | undefined;
-    let rescueId: string | undefined;
-    let cacheId: string | undefined;
 
     if (placeCamp) {
       width = 300;
@@ -137,31 +129,6 @@ export class LedgeGenerator {
       campIndex = this.nextCampIndex;
       this.nextCampIndex += 1;
       this.campsPlaced += 1;
-    } else {
-      const rescue = RESCUE_GOATS[this.nextRescueIndex];
-      if (rescue && nextAltM >= rescue.rescueAtM) {
-        rescueId = rescue.id;
-        this.nextRescueIndex += 1;
-        width = Math.max(width, 240);
-        x = clamp(x, WORLD_LEFT + width / 2, WORLD_RIGHT - width / 2);
-      } else {
-        // One chest per biome: the first free ledge past the biome's mid-span
-        // that the run's plan gives it.
-        const nextBiomeId = biomeAtAltitude(-nextAltM / PPM).id;
-        const target = CACHE_PLAN.find((c) => c.biomeId === nextBiomeId);
-        const itemId = this.cachePlan.get(nextBiomeId);
-        if (
-          target &&
-          itemId &&
-          !this.cachesPlaced.has(nextBiomeId) &&
-          nextAltM >= target.altitude
-        ) {
-          cacheId = itemId;
-          this.cachesPlaced.add(nextBiomeId);
-          width = Math.max(width, 220);
-          x = clamp(x, WORLD_LEFT + width / 2, WORLD_RIGHT - width / 2);
-        }
-      }
     }
 
     let topY = prev.topY - rise;
@@ -198,12 +165,6 @@ export class LedgeGenerator {
 
     if (campIndex !== undefined) {
       candidate.type = 'camp';
-    } else if (rescueId) {
-      candidate.type = 'rescue';
-      candidate.rescueId = rescueId;
-    } else if (cacheId) {
-      candidate.type = 'cache';
-      candidate.cacheId = cacheId;
     } else if (this.ledges.length < 6) {
       candidate.type = 'normal';
     } else {

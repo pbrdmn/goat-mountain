@@ -12,7 +12,7 @@ export const MAX_PULL = 260;
 /** Drags shorter than this don't launch. */
 export const MIN_PULL = 20;
 /** Releases faster than this cancel instead of launching (no tap-jumps). */
-export const MIN_AIM_HOLD_MS = 500;
+export const MIN_AIM_HOLD_MS = 50;
 /** Speed at full pull. */
 export const MAX_LAUNCH_SPEED = 1450;
 
@@ -21,7 +21,7 @@ export const FIXED_DT = 1 / 120;
 
 export const MAX_HEALTH = 100;
 export const SAFE_FALL_M = 15;
-export const PERFECT_WINDOW_MS = 280;
+export const PERFECT_WINDOW_MS = 150;
 export const PERFECT_HEAL = 5;
 
 export const START_ALTITUDE_M = 10;

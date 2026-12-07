@@ -19,7 +19,6 @@ export const BIOMES: Biome[] = [
     weatherColor: 0xf3f7c8,
     ambient: 0.012,
     wind: 0,
-    set: 'Clover Set',
     ledgeTypes: ['normal'],
   },
   {
@@ -40,7 +39,6 @@ export const BIOMES: Biome[] = [
     weatherColor: 0xd8e9b4,
     ambient: 0.02,
     wind: 35,
-    set: 'Timber Set',
     ledgeTypes: ['normal', 'normal', 'crumbly'],
   },
   {
@@ -61,7 +59,6 @@ export const BIOMES: Biome[] = [
     weatherColor: 0xd3dbe4,
     ambient: 0.03,
     wind: 45,
-    set: 'Scree Set',
     ledgeTypes: ['normal', 'crumbly', 'moving'],
   },
   {
@@ -82,7 +79,6 @@ export const BIOMES: Biome[] = [
     weatherColor: 0xffffff,
     ambient: 0.045,
     wind: 60,
-    set: 'Frost Set',
     ledgeTypes: ['normal', 'ice', 'moving'],
   },
   {
@@ -103,7 +99,6 @@ export const BIOMES: Biome[] = [
     weatherColor: 0xcfd8ee,
     ambient: 0.05,
     wind: 75,
-    set: 'Spire Set',
     ledgeTypes: ['normal', 'crumbly', 'ice'],
   },
   {
@@ -124,7 +119,6 @@ export const BIOMES: Biome[] = [
     weatherColor: 0xffd9f2,
     ambient: 0.03,
     wind: 55,
-    set: 'Cloud Set',
     ledgeTypes: ['normal', 'ice', 'moving'],
   },
 ];
