@@ -310,8 +310,8 @@ export class Goat {
         rot = Math.sin(this.bobT * 2.4 + phase) * 0.03;
       } else if (this.state === 'crouch') {
         const load = 0.7 + this.aimPower * 0.6;
-        rot = back ? -0.34 * load : 0.34 * load;
-        knee = back ? 0.95 * load : -0.85 * load;
+        rot = back ? -0.30 * load : 0.20 * load;
+        knee = back ? 0.80 * load : -0.55 * load;
       } else if (this.state === 'jump') {
         if (this.jumpKind === 'steep') {
           rot = back ? 0.5 : -0.62;

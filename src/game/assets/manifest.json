@@ -10,35 +10,35 @@
     {
       "key": "goat-bramble-body",
       "path": "/art/goats/bramble-body.png",
-      "w": 60,
-      "h": 40,
+      "w": 66,
+      "h": 44,
       "scale": 2
     },
     {
       "key": "goat-bramble-head",
       "path": "/art/goats/bramble-head.png",
-      "w": 84,
-      "h": 80,
+      "w": 76,
+      "h": 72,
       "scale": 2
     },
     {
       "key": "goat-bramble-thigh",
       "path": "/art/goats/bramble-thigh.png",
-      "w": 16,
-      "h": 18,
+      "w": 17,
+      "h": 17,
       "scale": 2
     },
     {
       "key": "goat-bramble-shin",
       "path": "/art/goats/bramble-shin.png",
-      "w": 12,
-      "h": 20,
+      "w": 13,
+      "h": 21,
       "scale": 2
     },
     {
       "key": "goat-bramble-tail",
       "path": "/art/goats/bramble-tail.png",
-      "w": 26,
+      "w": 24,
       "h": 18,
       "scale": 2
     },
@@ -610,55 +610,55 @@
       "weight": 1,
       "body": {
         "key": "goat-bramble-body",
-        "w": 60,
-        "h": 40
+        "w": 66,
+        "h": 44
       },
       "head": {
         "key": "goat-bramble-head",
-        "w": 84,
-        "h": 80,
+        "w": 76,
+        "h": 72,
         "originX": 0.34,
         "originY": 0.78,
-        "socketX": 18,
-        "socketY": -6.4,
+        "socketX": 19.8,
+        "socketY": -7.04,
         "scale": 1
       },
       "leg": {
         "thigh": {
           "key": "goat-bramble-thigh",
-          "w": 16,
-          "h": 18
+          "w": 17,
+          "h": 17
         },
         "shin": {
           "key": "goat-bramble-shin",
-          "w": 12,
-          "h": 20
+          "w": 13,
+          "h": 21
         },
         "hips": [
           {
-            "x": -16.8,
-            "y": 8.8,
+            "x": -18.48,
+            "y": 9.68,
             "scale": 0.92,
             "back": true,
             "phase": 0
           },
           {
-            "x": -6,
-            "y": 10.4,
+            "x": -6.6000000000000005,
+            "y": 11.440000000000001,
             "scale": 0.97,
             "back": true,
             "phase": 1.7
           },
           {
-            "x": 7.199999999999999,
-            "y": 10.4,
+            "x": 7.92,
+            "y": 11.440000000000001,
             "scale": 1,
             "back": false,
             "phase": 0.8
           },
           {
-            "x": 18,
-            "y": 8.8,
+            "x": 19.8,
+            "y": 9.68,
             "scale": 1.05,
             "back": false,
             "phase": 2.4
@@ -667,12 +667,12 @@
       },
       "tail": {
         "key": "goat-bramble-tail",
-        "w": 26,
+        "w": 24,
         "h": 18,
         "originX": 0.86,
         "originY": 0.5,
-        "socketX": -25.2,
-        "socketY": -4.8,
+        "socketX": -27.72,
+        "socketY": -5.279999999999999,
         "scale": 1
       },
       "shadow": {
