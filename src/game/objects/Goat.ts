@@ -51,6 +51,7 @@ export class Goat {
   readonly scene: Phaser.Scene;
   readonly root: Phaser.GameObjects.Container;
   readonly skin: GoatSkin;
+  readonly skinId: string;
 
   x: number;
   y: number;
@@ -89,6 +90,7 @@ export class Goat {
     this.x = x;
     this.y = y;
     this.skin = getSkin(goatId);
+    this.skinId = goatId;
 
     const skin = this.skin;
     const hips = skin.leg.hips;

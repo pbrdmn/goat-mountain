@@ -5,7 +5,7 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import { BIOMES } from '../data/biomes';
 import { getGoat, type GoatDef } from '../data/goats';
 import { Backdrop } from '../objects/Backdrop';
-import { Goat } from '../objects/Goat';
+import { createGoat, type GoatLike } from '../objects/goatFactory';
 import { SaveData } from '../systems/SaveData';
 import { makeButton } from '../ui/Button';
 import { sfx } from '../util/audio';
@@ -17,7 +17,7 @@ const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`
 export default class BaseCampScene extends Phaser.Scene {
   private save = SaveData.load();
   private backdrop!: Backdrop;
-  private goat!: Goat;
+  private goat!: GoatLike;
   private selectedGoat!: GoatDef;
   private goatTagline?: Phaser.GameObjects.Text;
   private goatStats?: Phaser.GameObjects.Text;
@@ -34,7 +34,7 @@ export default class BaseCampScene extends Phaser.Scene {
     this.backdrop = new Backdrop(this, biome);
     this.drawForeground();
     this.selectedGoat = getGoat();
-    this.goat = new Goat(this, 300, 1044, this.selectedGoat.id);
+    this.goat = createGoat(this, 300, 1044, this.selectedGoat.id);
     this.goat.face(1);
     this.drawTitle();
     this.drawGoatInfo();

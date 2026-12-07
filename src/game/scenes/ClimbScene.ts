@@ -20,7 +20,7 @@ import {
 import { BIOMES, biomeAtAltitude, biomeIndexAtAltitude, nextCampAltitude } from '../data/biomes';
 import { DEFAULT_GOAT } from '../data/goats';
 import { Backdrop } from '../objects/Backdrop';
-import { Goat } from '../objects/Goat';
+import { createGoat, type GoatLike } from '../objects/goatFactory';
 import { createLedgeView } from '../objects/ledgeView';
 import { LedgeGenerator } from '../systems/LedgeGenerator';
 import { computeModifiers, type Modifiers } from '../systems/Modifiers';
@@ -50,7 +50,7 @@ export default class ClimbScene extends Phaser.Scene {
   private ledgeViews = new Map<number, Phaser.GameObjects.Container>();
 
   private backdrop!: Backdrop;
-  private goat!: Goat;
+  private goat!: GoatLike;
   private hud!: Hud;
   private aimGfx!: Phaser.GameObjects.Graphics;
   private trailGfx!: Phaser.GameObjects.Graphics;
@@ -184,7 +184,7 @@ export default class ClimbScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(900);
 
-    this.goat = new Goat(this, start.x, start.topY, DEFAULT_GOAT.id);
+    this.goat = createGoat(this, start.x, start.topY, DEFAULT_GOAT.id);
     this.goat.grounded = true;
     this.currentLedge = start;
     this.fallApexY = start.topY;
@@ -269,7 +269,7 @@ export default class ClimbScene extends Phaser.Scene {
         viewCount: scene.ledgeViews.size,
         fps: Math.round(scene.game.loop.actualFps),
         camY: scene.cameras.main.scrollY,
-        goat: scene.goat.skin.id,
+        goat: scene.goat.skinId,
         maxHealth: scene.maxHealth,
         pointerDown: scene.pointerDown,
         checkpoint: scene.save.checkpoint,
