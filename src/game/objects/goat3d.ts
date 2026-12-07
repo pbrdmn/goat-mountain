@@ -18,7 +18,7 @@ const SPRITE_PX = 140;
 const SPAN = 3.4;
 const UNITS_PER_PX = SPAN / SPRITE_PX;
 /** World height of the camera centre, so feet sit inside the frame. */
-const CAM_Y = 1.3;
+const CAM_Y = 1.4;
 /** Screen px from root (feet) to sprite centre. */
 const FEET_OFFSET = CAM_Y / UNITS_PER_PX;
 
@@ -85,47 +85,48 @@ function buildGoatMesh(): {
 } {
   const root = new THREE.Group();
   const torso = new THREE.Group();
-  torso.position.set(0, 1.45, 0);
+  torso.position.set(0, 1.37, 0);
   root.add(torso);
 
-  // Horizontal capsule barrel reads as a body, not a ball.
-  const body = mesh(new THREE.CapsuleGeometry(0.5, 0.72, 3, 7), PALETTE.cream, torso);
+  // Barrel torso: deeper than wide, narrower side-to-side, so it reads as a
+  // body rather than a blimp.
+  const body = mesh(new THREE.CapsuleGeometry(0.42, 0.55, 3, 7), PALETTE.cream, torso);
   body.rotation.z = Math.PI / 2;
-  body.scale.set(1, 0.95, 0.85);
+  body.scale.set(1, 1.0, 0.78);
 
   // Neck wedge joining body and head so the silhouette connects.
-  const neck = mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.44, 6), PALETTE.cream, torso, 0.56, 0.34, 0);
+  const neck = mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.42, 6), PALETTE.cream, torso, 0.52, 0.32, 0);
   neck.rotation.z = -0.6;
 
   const headG = new THREE.Group();
-  headG.position.set(0.78, 0.6, 0);
+  headG.position.set(0.72, 0.62, 0);
   torso.add(headG);
-  const skull = mesh(new THREE.SphereGeometry(0.42, 7, 5), PALETTE.cream, headG);
+  const skull = mesh(new THREE.SphereGeometry(0.48, 7, 5), PALETTE.cream, headG);
   skull.scale.set(1.0, 0.95, 0.9);
-  const muzzle = mesh(new THREE.SphereGeometry(0.2, 6, 5), PALETTE.light, headG, 0.36, -0.12, 0);
+  const muzzle = mesh(new THREE.SphereGeometry(0.22, 6, 5), PALETTE.light, headG, 0.38, -0.13, 0);
   muzzle.scale.set(1.2, 0.8, 0.8);
-  mesh(new THREE.SphereGeometry(0.06, 5, 5), PALETTE.nose, headG, 0.52, -0.08, 0);
+  mesh(new THREE.SphereGeometry(0.065, 5, 5), PALETTE.nose, headG, 0.55, -0.09, 0);
   for (const side of [1, -1]) {
-    mesh(new THREE.SphereGeometry(0.11, 6, 6), PALETTE.eye, headG, 0.26, 0.1, side * 0.24);
-    mesh(new THREE.SphereGeometry(0.04, 5, 5), PALETTE.white, headG, 0.33, 0.16, side * 0.19);
-    const ear = mesh(new THREE.ConeGeometry(0.16, 0.4, 4), PALETTE.cream, headG, -0.05, 0.36, side * 0.32);
+    // Flattened eye sitting on the skull surface with a big catchlight.
+    const eye = mesh(new THREE.SphereGeometry(0.12, 6, 6), PALETTE.eye, headG, 0.28, 0.1, side * 0.36);
+    eye.scale.set(0.9, 1.0, 0.5);
+    mesh(new THREE.SphereGeometry(0.05, 5, 5), PALETTE.white, headG, 0.34, 0.17, side * 0.42);
+    mesh(new THREE.SphereGeometry(0.022, 4, 4), PALETTE.white, headG, 0.23, 0.03, side * 0.43);
+
+    const ear = mesh(new THREE.ConeGeometry(0.16, 0.4, 4), PALETTE.cream, headG, -0.02, 0.34, side * 0.34);
     ear.scale.set(1, 1, 0.4);
     ear.rotation.set(side * 0.8, 0, -0.4);
-    const inner = mesh(new THREE.ConeGeometry(0.1, 0.28, 4), PALETTE.ear, headG, -0.03, 0.36, side * 0.33);
+    const inner = mesh(new THREE.ConeGeometry(0.1, 0.28, 4), PALETTE.ear, headG, 0.0, 0.34, side * 0.35);
     inner.scale.set(1, 1, 0.35);
     inner.rotation.set(side * 0.8, 0, -0.4);
-    // Curved horn: a torus arc sweeping back-up.
-    const horn = mesh(
-      new THREE.TorusGeometry(0.16, 0.06, 4, 6, Math.PI * 0.75),
-      PALETTE.horn,
-      headG,
-      -0.05,
-      0.44,
-      side * 0.16
-    );
-    horn.rotation.set(side * 0.2, 0, 0.7);
+
+    // Horns: two cone segments sweeping back-up, base embedded in the skull.
+    const h1 = mesh(new THREE.ConeGeometry(0.1, 0.26, 5), PALETTE.horn, headG, 0.0, 0.42, side * 0.14);
+    h1.rotation.set(side * 0.12, 0, 0.5);
+    const h2 = mesh(new THREE.ConeGeometry(0.07, 0.22, 5), PALETTE.hornDark, headG, -0.1, 0.6, side * 0.14);
+    h2.rotation.set(side * 0.12, 0, 0.95);
   }
-  const beard = mesh(new THREE.ConeGeometry(0.08, 0.2, 4), PALETTE.light, headG, 0.36, -0.32, 0);
+  const beard = mesh(new THREE.ConeGeometry(0.08, 0.2, 4), PALETTE.light, headG, 0.4, -0.34, 0);
   beard.rotation.z = Math.PI;
 
   const tailG = new THREE.Group();
@@ -136,23 +137,23 @@ function buildGoatMesh(): {
 
   const hips: HipRig[] = [];
   const legSpecs: Array<[number, boolean, number]> = [
-    [-0.36, true, 0],
+    [-0.34, true, 0],
     [-0.12, true, 1.7],
     [0.16, false, 0.8],
-    [0.38, false, 2.4],
+    [0.36, false, 2.4],
   ];
   legSpecs.forEach(([x, back, phase], i) => {
     const side = i % 2 === 0 ? 1 : -1;
     const hip = new THREE.Group();
-    hip.position.set(x, -0.45, side * 0.28);
+    hip.position.set(x, -0.42, side * 0.26);
     torso.add(hip);
-    const thigh = mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.46, 6), PALETTE.cream, hip, 0, -0.23, 0);
+    const thigh = mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.4, 6), PALETTE.cream, hip, 0, -0.2, 0);
     thigh.scale.set(1, 1, 0.9);
     const knee = new THREE.Group();
-    knee.position.set(0, -0.46, 0);
+    knee.position.set(0, -0.4, 0);
     hip.add(knee);
-    mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.42, 6), PALETTE.shade, knee, 0, -0.21, 0);
-    const hoof = mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.24, 6), PALETTE.hoof, knee, 0, -0.52, 0);
+    mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.36, 6), PALETTE.shade, knee, 0, -0.18, 0);
+    const hoof = mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.22, 6), PALETTE.hoof, knee, 0, -0.44, 0);
     hoof.scale.set(1, 1, 1.15);
     hips.push({ hip, knee, back, phase });
   });
@@ -348,7 +349,7 @@ export class Goat3d {
 
     const m = this.model;
     m.root.position.y = bob - 0;
-    m.torso.position.y = 1.45 - drop + bob * 0.5;
+    m.torso.position.y = 1.37 - drop + bob * 0.5;
     m.torso.rotation.z = pitch;
     m.headG.scale.setScalar(1 + (style.head - 1) * 0.06);
     m.tailG.rotation.z =
