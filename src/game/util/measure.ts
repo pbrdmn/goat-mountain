@@ -64,9 +64,3 @@ export function measureTop(scene: Phaser.Scene, key: string): Probe | null {
   const p = probe(scene, key);
   return p && p.top >= 0 ? p : null;
 }
-
-/** Last row containing painted pixels (the hoof bottom). */
-export function measureBottom(scene: Phaser.Scene, key: string): Probe | null {
-  const p = probe(scene, key);
-  return p && p.bottom >= 0 ? p : null;
-}

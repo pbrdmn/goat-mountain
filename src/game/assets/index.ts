@@ -31,9 +31,11 @@ export interface Hip {
   phase: number;
 }
 
-export interface LegPart extends BodyPart {
-  originX: number;
-  originY: number;
+export interface LegParts {
+  /** Upper leg segment; rotates at the hip. */
+  thigh: BodyPart;
+  /** Lower leg + hoof; rotates at the knee (child of the thigh). */
+  shin: BodyPart;
   hips: Hip[];
 }
 
@@ -45,27 +47,14 @@ export interface TailPart extends BodyPart {
   scale: number;
 }
 
-export interface OverlayPart extends BodyPart {
-  socketX?: number;
-  socketY?: number;
-  x?: number;
-  y?: number;
-}
-
 export interface GoatSkin {
   id: string;
   name: string;
-  scarf: string;
   weight: number;
   body: BodyPart;
   head: HeadPart;
-  leg: LegPart;
+  leg: LegParts;
   tail: TailPart;
-  /** Identity trim worn by every goat: scarf and bell. */
-  trim: {
-    scarf: OverlayPart;
-    bell: OverlayPart;
-  };
   shadow: { key: string; w: number; h: number };
 }
 

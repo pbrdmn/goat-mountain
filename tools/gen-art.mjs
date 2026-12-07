@@ -27,7 +27,7 @@ import {
   manifest,
   prepareOutput,
 } from './art/core.mjs';
-import { buildAllGoats, drawBell, drawGoatShadow } from './art/goats.mjs';
+import { buildAllGoats, drawGoatShadow } from './art/goats.mjs';
 import { buildScenery } from './art/scenery.mjs';
 import { buildElements } from './art/elements.mjs';
 import { buildUi } from './art/ui.mjs';
@@ -81,7 +81,6 @@ async function main() {
   prepareOutput();
 
   drawGoatShadow();
-  drawBell();
   buildAllGoats();
 
   await buildScenery();

@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { getSkin, type GoatSkin, type Hip } from '../assets';
-import { measureBottom } from '../util/measure';
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * Math.min(1, Math.max(0, t));
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
@@ -15,34 +14,38 @@ interface VariantStyle {
   bounce: number;
   head: number;
   tail: number;
-  leg: number;
   phase: number;
   rare: boolean;
 }
 
 /**
- * Weighted cosmetic variants. The requested mix is 30/30/30/9/0.9/0.1%.
- * The three commons are drawn from a shuffle bag so they do not clump.
+ * Weighted cosmetic variants. The three commons are drawn from a shuffle bag
+ * so they do not clump; rares tweak bounce and head carry.
  */
 const VARIANT_STYLES: VariantStyle[] = [
-  { bounce: 1.0, head: 0.8, tail: 1.0, leg: 1.0, phase: 0.0, rare: false },
-  { bounce: 0.82, head: 1.15, tail: 0.75, leg: 1.25, phase: 1.7, rare: false },
-  { bounce: 1.18, head: 0.65, tail: 1.3, leg: 0.8, phase: 3.1, rare: false },
-  { bounce: 1.05, head: 1.5, tail: 1.6, leg: 1.1, phase: 4.4, rare: true },
-  { bounce: 0.75, head: 1.9, tail: 2.0, leg: 0.7, phase: 5.2, rare: true },
-  { bounce: 1.35, head: 2.2, tail: 2.4, leg: 1.5, phase: 0.9, rare: true },
+  { bounce: 1.0, head: 0.8, tail: 1.0, phase: 0.0, rare: false },
+  { bounce: 0.82, head: 1.15, tail: 0.75, phase: 1.7, rare: false },
+  { bounce: 1.18, head: 0.65, tail: 1.3, phase: 3.1, rare: false },
+  { bounce: 1.05, head: 1.5, tail: 1.6, phase: 4.4, rare: true },
+  { bounce: 0.75, head: 1.9, tail: 2.0, phase: 5.2, rare: true },
+  { bounce: 1.35, head: 2.2, tail: 2.4, phase: 0.9, rare: true },
 ];
 
 interface LegRig {
-  container: Phaser.GameObjects.Container;
-  sprite: Phaser.GameObjects.Image;
+  thighC: Phaser.GameObjects.Container;
+  shinC: Phaser.GameObjects.Container;
   hip: Hip;
 }
 
+/** Thigh + shin reach below a hip when straight, in design px. */
+function legReach(skin: GoatSkin): number {
+  return skin.leg.thigh.h * 0.82 + skin.leg.shin.h * 0.92;
+}
+
 /**
- * The goat is a layered raster rig: body, four legs, tail, head, scarf and
- * bell. Squash/stretch is anchored at the feet so the goat always feels
- * planted. Animation is a small state machine with weighted variants.
+ * The goat is a layered raster rig: body, four two-segment legs (hip ->
+ * thigh -> knee -> shin), tail and an oversized storybook head. Squash/
+ * stretch is anchored at the feet so the goat always feels planted.
  */
 export class Goat {
   readonly scene: Phaser.Scene;
@@ -61,8 +64,6 @@ export class Goat {
   private readonly torsoC: Phaser.GameObjects.Container;
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly tail: Phaser.GameObjects.Image;
-  private readonly scarf: Phaser.GameObjects.Image;
-  private readonly bell: Phaser.GameObjects.Image;
   private readonly headC: Phaser.GameObjects.Container;
   private readonly head: Phaser.GameObjects.Image;
   private readonly legs: LegRig[] = [];
@@ -91,12 +92,8 @@ export class Goat {
 
     const skin = this.skin;
     const hips = skin.leg.hips;
-    // Rendered hoof bottom from the actual leg pixels, in leg-local space.
-    const legProbe = measureBottom(this.scene, skin.leg.key);
-    const footLocal = legProbe
-      ? (legProbe.bottom / legProbe.h - skin.leg.originY) * skin.leg.h
-      : skin.leg.h * 0.94;
-    const maxFoot = Math.max(...hips.map((h) => h.y + footLocal * h.scale));
+    const reach = legReach(skin);
+    const maxFoot = Math.max(...hips.map((h) => h.y + reach * h.scale));
     this.bodyBaseY = -maxFoot;
 
     this.shadow = scene.add
@@ -113,8 +110,6 @@ export class Goat {
     this.root.add(this.squash);
     this.squash.add(this.rig);
     this.rig.add(this.bodyC);
-
-    const trim = skin.trim;
 
     this.tail = scene.add
       .image(skin.tail.socketX, skin.tail.socketY, skin.tail.key)
@@ -138,17 +133,6 @@ export class Goat {
       if (!hip.back) this.addLeg(hip);
     }
 
-    this.scarf = scene.add
-      .image(trim.scarf.socketX ?? 0, trim.scarf.socketY ?? 0, trim.scarf.key)
-      .setOrigin(0.5, 0.4)
-      .setDisplaySize(trim.scarf.w, trim.scarf.h)
-      .setTint(Number.parseInt(skin.scarf.slice(1), 16));
-
-    this.bell = scene.add
-      .image(trim.bell.x ?? 0, trim.bell.y ?? 0, trim.bell.key)
-      .setOrigin(0.5, 0.5)
-      .setDisplaySize(trim.bell.w, trim.bell.h);
-
     this.headC = scene.add.container(skin.head.socketX, skin.head.socketY);
     this.head = scene.add
       .image(0, 0, skin.head.key)
@@ -156,22 +140,30 @@ export class Goat {
       .setDisplaySize(skin.head.w, skin.head.h);
     this.headC.add(this.head);
     this.torsoC.add(this.headC);
-    this.torsoC.add(this.scarf);
-    this.torsoC.add(this.bell);
   }
 
+  /** Hip container carries the thigh; the shin hangs off the knee. */
   private addLeg(hip: Hip): void {
     const skin = this.skin;
-    const container = this.scene.add
+    const thighC = this.scene.add
       .container(hip.x, hip.y)
       .setScale(hip.scale);
-    const sprite = this.scene.add
-      .image(0, 0, skin.leg.key)
-      .setOrigin(skin.leg.originX, skin.leg.originY)
-      .setDisplaySize(skin.leg.w, skin.leg.h);
-    container.add(sprite);
-    this.bodyC.add(container);
-    this.legs.push({ container, sprite, hip });
+    const thigh = this.scene.add
+      .image(0, 0, skin.leg.thigh.key)
+      .setOrigin(0.5, 0.08)
+      .setDisplaySize(skin.leg.thigh.w, skin.leg.thigh.h);
+    thighC.add(thigh);
+
+    const shinC = this.scene.add.container(0, skin.leg.thigh.h * 0.82);
+    const shin = this.scene.add
+      .image(0, 0, skin.leg.shin.key)
+      .setOrigin(0.5, 0.1)
+      .setDisplaySize(skin.leg.shin.w, skin.leg.shin.h);
+    shinC.add(shin);
+    thighC.add(shinC);
+
+    this.bodyC.add(thighC);
+    this.legs.push({ thighC, shinC, hip });
   }
 
   setAimPower(power: number): void {
@@ -306,31 +298,40 @@ export class Goat {
     this.torsoC.y = bodyY - this.bodyBaseY;
     this.torsoC.setAngle(this.grounded ? this.tilt * 0.55 : 0);
 
-    // Legs.
+    // Legs: thigh swings at the hip, shin folds at the knee. Positive
+    // rotation swings the hoof backwards (goat faces right).
     for (const leg of this.legs) {
+      const back = leg.hip.back;
       const phase = leg.hip.phase + style.phase;
       let rot = 0;
-      let yOff = 0;
+      let knee = 0.1;
       if (this.state === 'idle') {
-        rot = Math.sin(this.bobT * 2.4 + phase) * 0.028 * style.leg;
+        rot = Math.sin(this.bobT * 2.4 + phase) * 0.03;
       } else if (this.state === 'crouch') {
-        rot = (leg.hip.back ? 0.16 : -0.16) + Math.sin(t * 9 + phase) * 0.025 * style.leg;
-        yOff = 1.4;
+        const load = 0.7 + this.aimPower * 0.6;
+        rot = back ? -0.34 * load : 0.34 * load;
+        knee = back ? 0.95 * load : -0.85 * load;
       } else if (this.state === 'jump') {
-        const back = leg.hip.back;
-        if (this.jumpKind === 'steep') rot = back ? 0.46 : -0.38;
-        else if (this.jumpKind === 'flat') rot = back ? 0.68 : -0.68;
-        else rot = back ? 0.30 : -0.56;
-        rot += (style.leg - 1) * (back ? 0.16 : -0.20);
-        rot += Math.sin(t * 20 + phase) * 0.08 * style.leg;
+        if (this.jumpKind === 'steep') {
+          rot = back ? 0.5 : -0.62;
+          knee = back ? 0.42 : -1.05;
+        } else if (this.jumpKind === 'flat') {
+          rot = back ? 0.58 : -0.34;
+          knee = back ? 0.5 : -0.6;
+        } else {
+          rot = back ? 0.42 : -0.48;
+          knee = back ? 0.38 : -0.85;
+        }
       } else if (this.state === 'fall') {
-        rot = (leg.hip.back ? 0.16 : -0.13) + Math.sin(t * 9 + phase) * 0.16 * style.leg;
-        yOff = Math.sin(t * 7 + phase) * 0.8;
+        // Gathered tuck, like the reference mid-air pose.
+        rot = back ? -0.3 : -0.55;
+        knee = back ? -1.05 : -1.25;
       } else if (this.state === 'land') {
-        rot = leg.hip.back ? 0.2 : -0.2;
+        rot = back ? -0.26 : 0.26;
+        knee = 0.42;
       }
-      leg.container.rotation = rot;
-      leg.container.y = leg.hip.y + yOff;
+      leg.thighC.rotation = rot;
+      leg.shinC.rotation = knee;
     }
 
     // Tail: gentle wag, lifts in the air.
@@ -358,13 +359,6 @@ export class Goat {
     }
     this.headC.y = this.skin.head.socketY + headY;
     this.headC.rotation = headRot;
-
-    // Scarf: base tilt follows the neck slope (mirrored with the rig flip),
-    // and trails a little in the air.
-    this.scarf.rotation =
-      this.state === 'fall'
-        ? -0.18 + Math.sin(t * 6 + style.phase) * 0.06
-        : -0.16 + Math.sin(this.bobT * 2.2 + style.phase) * 0.035;
 
     // Squash/stretch, mirrored around the feet.
     if (aiming) {
