@@ -12,19 +12,24 @@ import * as THREE from 'three';
  */
 
 const TEX = 220;
-/** World units per pixel of the blitted sprite. */
-const UNITS_PER_PX = 3.2 / TEX;
+/** Sprite display size in design px. */
+const SPRITE_PX = 140;
+/** World units spanned by the render frame. */
+const SPAN = 3.4;
+const UNITS_PER_PX = SPAN / SPRITE_PX;
 /** World height of the camera centre, so feet sit inside the frame. */
-const CAM_Y = 1.2;
+const CAM_Y = 1.3;
+/** Screen px from root (feet) to sprite centre. */
+const FEET_OFFSET = CAM_Y / UNITS_PER_PX;
 
 const PALETTE = {
-  cream: 0xfdf6e9,
-  light: 0xfffcf4,
-  shade: 0xf0dcc2,
-  horn: 0x96653c,
-  hornDark: 0x5e3d20,
-  hoof: 0x4b3626,
-  ear: 0xef9d7e,
+  cream: 0xfff9ec,
+  light: 0xfffdf6,
+  shade: 0xf2dfc6,
+  horn: 0xa06c40,
+  hornDark: 0x6b4526,
+  hoof: 0x50392a,
+  ear: 0xf0a181,
   nose: 0xe2907c,
   eye: 0x2f2018,
   white: 0xfffdf6,
@@ -70,7 +75,7 @@ function mesh(
   return m;
 }
 
-/** Low-poly chibi goat: big head, stubby legs, flick tail. */
+/** Low-poly chibi goat: capsule torso with a neck, big head, stubby legs. */
 function buildGoatMesh(): {
   root: THREE.Group;
   torso: THREE.Group;
@@ -80,61 +85,75 @@ function buildGoatMesh(): {
 } {
   const root = new THREE.Group();
   const torso = new THREE.Group();
-  torso.position.set(0, 1.46, 0);
+  torso.position.set(0, 1.45, 0);
   root.add(torso);
 
-  const body = mesh(new THREE.SphereGeometry(0.62, 8, 6), PALETTE.cream, torso);
-  body.scale.set(1.25, 0.92, 0.82);
+  // Horizontal capsule barrel reads as a body, not a ball.
+  const body = mesh(new THREE.CapsuleGeometry(0.5, 0.72, 3, 7), PALETTE.cream, torso);
+  body.rotation.z = Math.PI / 2;
+  body.scale.set(1, 0.95, 0.85);
+
+  // Neck wedge joining body and head so the silhouette connects.
+  const neck = mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.44, 6), PALETTE.cream, torso, 0.56, 0.34, 0);
+  neck.rotation.z = -0.6;
 
   const headG = new THREE.Group();
-  headG.position.set(0.66, 0.52, 0);
+  headG.position.set(0.78, 0.6, 0);
   torso.add(headG);
-  const skull = mesh(new THREE.SphereGeometry(0.44, 7, 5), PALETTE.cream, headG);
-  skull.scale.set(1.02, 0.98, 0.92);
-  const muzzle = mesh(new THREE.SphereGeometry(0.22, 6, 5), PALETTE.light, headG, 0.34, -0.1, 0);
-  muzzle.scale.set(1.15, 0.85, 0.85);
-  mesh(new THREE.SphereGeometry(0.07, 5, 5), PALETTE.nose, headG, 0.5, -0.06, 0);
+  const skull = mesh(new THREE.SphereGeometry(0.42, 7, 5), PALETTE.cream, headG);
+  skull.scale.set(1.0, 0.95, 0.9);
+  const muzzle = mesh(new THREE.SphereGeometry(0.2, 6, 5), PALETTE.light, headG, 0.36, -0.12, 0);
+  muzzle.scale.set(1.2, 0.8, 0.8);
+  mesh(new THREE.SphereGeometry(0.06, 5, 5), PALETTE.nose, headG, 0.52, -0.08, 0);
   for (const side of [1, -1]) {
-    mesh(new THREE.SphereGeometry(0.1, 6, 6), PALETTE.eye, headG, 0.3, 0.12, side * 0.24);
-    mesh(new THREE.SphereGeometry(0.035, 5, 5), PALETTE.white, headG, 0.36, 0.18, side * 0.2);
-    const ear = mesh(new THREE.ConeGeometry(0.14, 0.34, 4), PALETTE.cream, headG, -0.02, 0.34, side * 0.3);
-    ear.scale.set(1, 1, 0.45);
-    ear.rotation.set(side * 0.7, 0, -0.35);
-    const inner = mesh(new THREE.ConeGeometry(0.09, 0.24, 4), PALETTE.ear, headG, 0.0, 0.34, side * 0.31);
-    inner.scale.set(1, 1, 0.4);
-    inner.rotation.set(side * 0.7, 0, -0.35);
-    const horn = mesh(new THREE.ConeGeometry(0.1, 0.46, 5), PALETTE.horn, headG, -0.06, 0.42, side * 0.18);
-    horn.rotation.set(side * 0.15, 0, 0.55);
+    mesh(new THREE.SphereGeometry(0.11, 6, 6), PALETTE.eye, headG, 0.26, 0.1, side * 0.24);
+    mesh(new THREE.SphereGeometry(0.04, 5, 5), PALETTE.white, headG, 0.33, 0.16, side * 0.19);
+    const ear = mesh(new THREE.ConeGeometry(0.16, 0.4, 4), PALETTE.cream, headG, -0.05, 0.36, side * 0.32);
+    ear.scale.set(1, 1, 0.4);
+    ear.rotation.set(side * 0.8, 0, -0.4);
+    const inner = mesh(new THREE.ConeGeometry(0.1, 0.28, 4), PALETTE.ear, headG, -0.03, 0.36, side * 0.33);
+    inner.scale.set(1, 1, 0.35);
+    inner.rotation.set(side * 0.8, 0, -0.4);
+    // Curved horn: a torus arc sweeping back-up.
+    const horn = mesh(
+      new THREE.TorusGeometry(0.16, 0.06, 4, 6, Math.PI * 0.75),
+      PALETTE.horn,
+      headG,
+      -0.05,
+      0.44,
+      side * 0.16
+    );
+    horn.rotation.set(side * 0.2, 0, 0.7);
   }
-  const beard = mesh(new THREE.ConeGeometry(0.08, 0.18, 4), PALETTE.light, headG, 0.34, -0.3, 0);
+  const beard = mesh(new THREE.ConeGeometry(0.08, 0.2, 4), PALETTE.light, headG, 0.36, -0.32, 0);
   beard.rotation.z = Math.PI;
 
   const tailG = new THREE.Group();
-  tailG.position.set(-0.74, 0.18, 0);
+  tailG.position.set(-0.8, 0.2, 0);
   torso.add(tailG);
-  const tail = mesh(new THREE.ConeGeometry(0.11, 0.3, 4), PALETTE.light, tailG, 0, 0.12, 0);
-  tail.rotation.z = 0.7;
+  const tail = mesh(new THREE.ConeGeometry(0.12, 0.32, 4), PALETTE.light, tailG, 0, 0.13, 0);
+  tail.rotation.z = 0.8;
 
   const hips: HipRig[] = [];
   const legSpecs: Array<[number, boolean, number]> = [
-    [-0.34, true, 0],
+    [-0.36, true, 0],
     [-0.12, true, 1.7],
-    [0.14, false, 0.8],
-    [0.36, false, 2.4],
+    [0.16, false, 0.8],
+    [0.38, false, 2.4],
   ];
   legSpecs.forEach(([x, back, phase], i) => {
     const side = i % 2 === 0 ? 1 : -1;
     const hip = new THREE.Group();
-    hip.position.set(x, -0.42, side * 0.26);
+    hip.position.set(x, -0.45, side * 0.28);
     torso.add(hip);
-    const thigh = mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.44, 5), PALETTE.cream, hip, 0, -0.22, 0);
+    const thigh = mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.46, 6), PALETTE.cream, hip, 0, -0.23, 0);
     thigh.scale.set(1, 1, 0.9);
     const knee = new THREE.Group();
-    knee.position.set(0, -0.44, 0);
+    knee.position.set(0, -0.46, 0);
     hip.add(knee);
-    mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.4, 5), PALETTE.shade, knee, 0, -0.2, 0);
-    const hoof = mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.2, 6), PALETTE.hoof, knee, 0, -0.5, 0);
-    hoof.scale.set(1, 1, 1.1);
+    mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.42, 6), PALETTE.shade, knee, 0, -0.21, 0);
+    const hoof = mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.24, 6), PALETTE.hoof, knee, 0, -0.52, 0);
+    hoof.scale.set(1, 1, 1.15);
     hips.push({ hip, knee, back, phase });
   });
 
@@ -192,13 +211,13 @@ export class Goat3d {
     this.renderer.setClearColor(0x000000, 0);
 
     this.tscene = new THREE.Scene();
-    const half = TEX * UNITS_PER_PX * 0.5;
+    const half = SPAN * 0.5;
     this.tcam = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 20);
     this.tcam.position.set(0, CAM_Y, 8);
     this.tcam.lookAt(0, CAM_Y, 0);
 
-    this.tscene.add(new THREE.HemisphereLight(0xfff4e0, 0xb9a588, 1.2));
-    const sun = new THREE.DirectionalLight(0xffffff, 0.7);
+    this.tscene.add(new THREE.HemisphereLight(0xfff6e6, 0xc9b295, 1.5));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.85);
     sun.position.set(2, 3, 4);
     this.tscene.add(sun);
 
@@ -212,7 +231,7 @@ export class Goat3d {
       .setAlpha(0.72);
 
     this.root = scene.add.container(x, y).setDepth(10);
-    this.img = scene.add.image(0, -52.5, 'goat3d').setDisplaySize(TEX * UNITS_PER_PX * 140, TEX * UNITS_PER_PX * 140);
+    this.img = scene.add.image(0, -FEET_OFFSET, 'goat3d').setDisplaySize(SPRITE_PX, SPRITE_PX);
     this.img.setOrigin(0.5);
     this.root.add(this.img);
   }
@@ -329,7 +348,7 @@ export class Goat3d {
 
     const m = this.model;
     m.root.position.y = bob - 0;
-    m.torso.position.y = 1.46 - drop + bob * 0.5;
+    m.torso.position.y = 1.45 - drop + bob * 0.5;
     m.torso.rotation.z = pitch;
     m.headG.scale.setScalar(1 + (style.head - 1) * 0.06);
     m.tailG.rotation.z =
@@ -371,18 +390,16 @@ export class Goat3d {
     }
     this.img.setFlipX(this.facing < 0);
     this.img.setScale(this.sx, this.sy);
-    this.img.setY(-52.5 * this.sy);
+    this.img.setY(-FEET_OFFSET * this.sy);
 
     this.render();
   }
 
   private render(): void {
     this.renderer.render(this.tscene, this.tcam);
+    // three's framebuffer is already upright when copied to a 2D canvas.
     this.c2d.clearRect(0, 0, TEX, TEX);
-    this.c2d.save();
-    this.c2d.setTransform(1, 0, 0, -1, 0, TEX);
     this.c2d.drawImage(this.renderer.domElement, 0, 0);
-    this.c2d.restore();
     this.tex.refresh();
   }
 
