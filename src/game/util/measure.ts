@@ -64,3 +64,12 @@ export function measureTop(scene: Phaser.Scene, key: string): Probe | null {
   const p = probe(scene, key);
   return p && p.top >= 0 ? p : null;
 }
+
+/**
+ * Transparent rows below the last painted pixel — the clipper's padding under
+ * a pose's hooves. Goat sprites shift down by this so hooves meet the ground.
+ */
+export function measureFootGap(scene: Phaser.Scene, key: string): number {
+  const p = probe(scene, key);
+  return p ? Math.max(0, p.h - 1 - p.bottom) : 0;
+}

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { measureFootGap } from '../util/measure';
 
 /**
  * The hero goat as clipped reference-sheet poses: one painted sprite per
@@ -71,15 +72,22 @@ export class GoatSheet {
 
     this.root = scene.add.container(x, y).setDepth(10);
     this.img = scene.add.image(0, -55, POSE_KEYS[POSE_BY_STATE.idle]).setOrigin(0.5, 1);
-    this.fit();
+    this.placeSprite();
     this.root.add(this.img);
   }
 
-  /** Scale the pose sprite to a consistent on-screen height. */
-  private fit(): void {
-    const h = this.img.height || 1;
-    const scale = FIT_HEIGHT / h;
-    this.img.setScale(scale);
+  /**
+   * Scale to FIT_HEIGHT and drop the sprite so the measured hoof bottom
+   * (above the clipper's transparent padding) sits exactly on the root line:
+   * origin (0.5, 1) puts the canvas bottom at img.y, so img.y equals the
+   * padded gap below the hooves.
+   */
+  private placeSprite(): void {
+    const texH = this.img.height || 1;
+    const base = FIT_HEIGHT / texH;
+    this.img.setScale(this.sx * base, this.sy * base);
+    const gap = measureFootGap(this.scene, this.img.texture.key) * base * this.sy;
+    this.img.y = gap;
   }
 
   setAimPower(power: number): void {
@@ -187,9 +195,7 @@ export class GoatSheet {
       this.sx += (1 - this.sx) * Math.min(1, dt * 11);
       this.sy += (1 - this.sy) * Math.min(1, dt * 11);
     }
-    const base = FIT_HEIGHT / (this.img.height || 1);
-    this.img.setScale(this.sx * base, this.sy * base);
-    this.img.y = -this.img.displayHeight;
+    this.placeSprite();
 
     // Gentle idle bob on the sprite.
     if (this.state === 'idle') {
