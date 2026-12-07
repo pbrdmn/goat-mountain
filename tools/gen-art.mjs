@@ -19,7 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createCanvas } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import {
   HEAD_CANVASES,
   MANIFEST_PATH,
@@ -74,6 +74,31 @@ function drawIcons(headCanvas) {
 }
 
 /* ------------------------------------------------------------------------- */
+/* Reference sheet poses                                                     */
+/* ------------------------------------------------------------------------- */
+
+/** Copy clipped goat poses into public/art and register them in the manifest. */
+async function copySheetPoses() {
+  const dir = 'tools/art-source';
+  if (!fs.existsSync(dir)) return;
+  for (const file of fs.readdirSync(dir).sort()) {
+    const m = file.match(/^goat-pose-(\d+)\.png$/);
+    if (!m) continue;
+    const src = path.join(dir, file);
+    const img = await loadImage(src);
+    const rel = `art/goats/${file}`;
+    fs.copyFileSync(src, path.join(OUT, rel));
+    manifest.images.push({
+      key: `goat-pose-${m[1]}`,
+      path: `/${rel}`,
+      w: img.width,
+      h: img.height,
+      scale: 1,
+    });
+  }
+}
+
+/* ------------------------------------------------------------------------- */
 /* Run                                                                       */
 /* ------------------------------------------------------------------------- */
 
@@ -86,6 +111,7 @@ async function main() {
   await buildScenery();
   buildElements();
   buildUi();
+  await copySheetPoses();
 
   // Reuse the painted hero head for the PWA icon.
   drawIcons(HEAD_CANVASES.get('bramble'));
