@@ -25,12 +25,43 @@ const H = img.height;
 const canvas = createCanvas(W, H);
 const ctx = canvas.getContext('2d');
 ctx.drawImage(img, 0, 0);
-const data = ctx.getImageData(0, 0, W, H).data;
+const raw = ctx.getImageData(0, 0, W, H).data;
 
+/* Chroma-key a solid background (e.g. magenta) when the corners agree. */
+const cornerIdx = [0, (W - 1) * 4, (H - 1) * W * 4, (H * W - 1) * 4];
+const corners = cornerIdx.map((i) => [raw[i], raw[i + 1], raw[i + 2]]);
+const sameColor = corners.every(
+  (c) =>
+    Math.abs(c[0] - corners[0][0]) < 24 &&
+    Math.abs(c[1] - corners[0][1]) < 24 &&
+    Math.abs(c[2] - corners[0][2]) < 24
+);
+const KEY_TOL = 90;
 const opaque = new Uint8Array(W * H);
-for (let i = 0; i < W * H; i += 1) {
-  opaque[i] = data[i * 4 + 3] > 24 ? 1 : 0;
+if (sameColor) {
+  console.log(`chroma-keying background rgb(${corners[0].join(',')})`);
+  for (let i = 0; i < W * H; i += 1) {
+    const r = raw[i * 4];
+    const g = raw[i * 4 + 1];
+    const b = raw[i * 4 + 2];
+    const d =
+      Math.abs(r - corners[0][0]) +
+      Math.abs(g - corners[0][1]) +
+      Math.abs(b - corners[0][2]);
+    opaque[i] = d <= KEY_TOL ? 0 : 1;
+  }
+} else {
+  for (let i = 0; i < W * H; i += 1) {
+    opaque[i] = raw[i * 4 + 3] > 24 ? 1 : 0;
+  }
 }
+
+/* Bake the keyed alpha back so crops keep transparency. */
+const keyed = ctx.getImageData(0, 0, W, H);
+for (let i = 0; i < W * H; i += 1) {
+  keyed.data[i * 4 + 3] = opaque[i] * 255;
+}
+ctx.putImageData(keyed, 0, 0);
 
 /* Connected components (4-neighbour BFS). */
 const label = new Int32Array(W * H).fill(-1);
@@ -98,10 +129,26 @@ for (const c of big) {
 }
 clusters.sort((a, b) => a.x0 - b.x0);
 
+/* Grid sheets: group clusters into rows by vertical overlap, then read
+   rows top-to-bottom and columns left-to-right so pose indices match the
+   sheet layout. */
+const rows = [];
+const byY = [...clusters].sort((a, b) => a.y0 - b.y0);
+for (const cl of byY) {
+  const last = rows[rows.length - 1];
+  if (last && cl.y0 <= last.y1) {
+    last.items.push(cl);
+    last.y1 = Math.max(last.y1, cl.y1);
+  } else {
+    rows.push({ y0: cl.y0, y1: cl.y1, items: [cl] });
+  }
+}
+const ordered = rows.flatMap((r) => r.items.sort((a, b) => a.x0 - b.x0));
+
 const PAD = 4;
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const outCanvas = createCanvas(1, 1);
-clusters.forEach((cl, i) => {
+ordered.forEach((cl, i) => {
   const x0 = Math.max(0, cl.x0 - PAD);
   const y0 = Math.max(0, cl.y0 - PAD);
   const x1 = Math.min(W - 1, cl.x1 + PAD);
@@ -115,4 +162,4 @@ clusters.forEach((cl, i) => {
   fs.writeFileSync(file, crop.toBuffer('image/png'));
   console.log(`pose ${i}: ${file} ${w}x${h} at (${x0},${y0})`);
 });
-console.log(`${clusters.length} sprites clipped from ${W}x${H} sheet`);
+console.log(`${ordered.length} sprites clipped from ${W}x${H} sheet`);

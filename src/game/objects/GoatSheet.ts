@@ -9,16 +9,20 @@ import Phaser from 'phaser';
  * public/art/goats/ and registered in the manifest by tools/gen-art.mjs.
  */
 
-/** State -> pose index; tune once the real sheet is clipped. */
+/** State -> pose index (row-major sheet order). Deep crouch uses pose 4. */
 const POSE_BY_STATE: Record<string, number> = {
-  idle: 3,
-  crouch: 0,
-  jump: 1,
-  fall: 2,
-  land: 0,
+  idle: 0,
+  crouch: 1,
+  jump: 2,
+  fall: 6,
+  land: 7,
 };
+const DEEP_CROUCH_POSE = 4;
+const DEEP_CROUCH_POWER = 0.55;
+/** On-screen height of the goat sprite. */
+const FIT_HEIGHT = 104;
 
-const POSE_COUNT = 4;
+const POSE_COUNT = 8;
 const POSE_KEYS = Array.from({ length: POSE_COUNT }, (_, i) => `goat-pose-${i}`);
 
 type GoatState = 'idle' | 'crouch' | 'jump' | 'fall' | 'land';
@@ -74,7 +78,7 @@ export class GoatSheet {
   /** Scale the pose sprite to a consistent on-screen height. */
   private fit(): void {
     const h = this.img.height || 1;
-    const scale = 96 / h;
+    const scale = FIT_HEIGHT / h;
     this.img.setScale(scale);
   }
 
@@ -134,6 +138,13 @@ export class GoatSheet {
     });
   }
 
+  private poseIndex(): number {
+    if (this.state === 'crouch' && this.aimPower > DEEP_CROUCH_POWER) {
+      return DEEP_CROUCH_POSE;
+    }
+    return POSE_BY_STATE[this.state];
+  }
+
   update(dt: number, aiming: boolean): void {
     this.root.setPosition(this.x, this.y);
     this.shadow.setVisible(this.grounded);
@@ -166,7 +177,7 @@ export class GoatSheet {
 
     if (this.state === 'idle') this.bobT += dt;
 
-    this.img.setTexture(POSE_KEYS[POSE_BY_STATE[this.state]]);
+    this.img.setTexture(POSE_KEYS[this.poseIndex()]);
     this.img.setFlipX(this.facing < 0);
 
     if (aiming) {
@@ -176,7 +187,7 @@ export class GoatSheet {
       this.sx += (1 - this.sx) * Math.min(1, dt * 11);
       this.sy += (1 - this.sy) * Math.min(1, dt * 11);
     }
-    const base = 96 / (this.img.height || 1);
+    const base = FIT_HEIGHT / (this.img.height || 1);
     this.img.setScale(this.sx * base, this.sy * base);
     this.img.y = -this.img.displayHeight;
 
