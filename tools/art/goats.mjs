@@ -124,8 +124,8 @@ function drawHead(def) {
     hg.addColorStop(1, dark ? '#5b3c21' : coat.hornDark);
     ctx.fillStyle = hg;
     ctx.fill();
-    ctx.strokeStyle = rgba(coat.hornDark, 0.5);
-    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = rgba('#4e331d', 0.75);
+    ctx.lineWidth = 1;
     ctx.stroke();
     // Ridge ticks across the horn.
     for (let i = 1; i <= 3; i += 1) {
@@ -161,9 +161,10 @@ function drawHead(def) {
     ctx.restore();
   };
 
-  // Horns and far ear sit behind the skull.
-  horn(W * 0.34, H * 0.20, 1, H * 0.40, true);
-  horn(W * 0.42, H * 0.18, 1, H * 0.44, false);
+  // Horns and far ear sit behind the skull. Two distinct curved horns,
+  // clearly outlined so they never merge into a smear at gameplay scale.
+  horn(W * 0.30, H * 0.22, 1, H * 0.34, true);
+  horn(W * 0.44, H * 0.18, 1, H * 0.38, false);
   ear(W * 0.62, H * 0.20, -0.8, 1);
 
   // Skull: big round dome with a soft cheek.
