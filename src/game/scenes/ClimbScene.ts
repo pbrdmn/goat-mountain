@@ -650,7 +650,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.goat.vx = dirX * speed;
     this.goat.vy = dirY * speed;
     this.goat.grounded = false;
-    this.goat.launchPulse(this.goat.vx, this.goat.vy);
+    this.goat.launchPulse();
     this.fallApexY = this.goat.y;
     this.currentLedge = null;
     this.trailPoints = [];

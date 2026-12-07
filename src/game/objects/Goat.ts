@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { getSkin, type GoatSkin, type Hip } from '../assets';
+import { getSkin, type GoatSkin } from '../assets';
+import { computePose, project, type SkeletonPose } from './goatSkeleton';
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * Math.min(1, Math.max(0, t));
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
@@ -8,44 +9,43 @@ const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(
 const RIG_SCALE = 1.18;
 
 type GoatState = 'idle' | 'crouch' | 'jump' | 'fall' | 'land';
-type JumpKind = 'steep' | 'diagonal' | 'flat';
 
 interface VariantStyle {
   bounce: number;
   head: number;
-  tail: number;
-  phase: number;
   rare: boolean;
 }
 
-/**
- * Weighted cosmetic variants. The three commons are drawn from a shuffle bag
- * so they do not clump; rares tweak bounce and head carry.
- */
+/** Weighted cosmetic variants; commons come from a shuffle bag. */
 const VARIANT_STYLES: VariantStyle[] = [
-  { bounce: 1.0, head: 0.8, tail: 1.0, phase: 0.0, rare: false },
-  { bounce: 0.82, head: 1.15, tail: 0.75, phase: 1.7, rare: false },
-  { bounce: 1.18, head: 0.65, tail: 1.3, phase: 3.1, rare: false },
-  { bounce: 1.05, head: 1.5, tail: 1.6, phase: 4.4, rare: true },
-  { bounce: 0.75, head: 1.9, tail: 2.0, phase: 5.2, rare: true },
-  { bounce: 1.35, head: 2.2, tail: 2.4, phase: 0.9, rare: true },
+  { bounce: 1.0, head: 0.8, rare: false },
+  { bounce: 0.82, head: 1.15, rare: false },
+  { bounce: 1.18, head: 0.65, rare: false },
+  { bounce: 1.05, head: 1.5, rare: true },
+  { bounce: 0.75, head: 1.9, rare: true },
+  { bounce: 1.35, head: 2.2, rare: true },
 ];
 
-interface LegRig {
-  thighC: Phaser.GameObjects.Container;
-  shinC: Phaser.GameObjects.Container;
-  hip: Hip;
+interface LegSprites {
+  thigh: Phaser.GameObjects.Image;
+  shin: Phaser.GameObjects.Image;
+  back: boolean;
+  side: 1 | -1;
 }
 
-/** Thigh + shin reach below a hip when straight, in design px. */
-function legReach(skin: GoatSkin): number {
-  return skin.leg.thigh.h * 0.82 + skin.leg.shin.h * 0.92;
-}
+/** Screen-space rotation that aligns a hanging sprite's +y with a bone. */
+const boneAngle = (ax: number, ay: number, bx: number, by: number): number => {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = Math.hypot(dx, dy) || 1;
+  return Math.atan2(-dx / len, dy / len);
+};
 
 /**
- * The goat is a layered raster rig: body, four two-segment legs (hip ->
- * thigh -> knee -> shin), tail and an oversized storybook head. Squash/
- * stretch is anchored at the feet so the goat always feels planted.
+ * The hero goat, rendered from its jointed skeleton: each frame the pure-math
+ * pose in goatSkeleton.ts is projected to screen space and the painted parts
+ * (body, oversized head, four two-segment legs, tail) are placed on the bones.
+ * Squash/stretch stays anchored at the feet.
  */
 export class Goat {
   readonly scene: Phaser.Scene;
@@ -59,14 +59,12 @@ export class Goat {
   grounded = true;
 
   private readonly squash: Phaser.GameObjects.Container;
-  private readonly rig: Phaser.GameObjects.Container;
-  private readonly bodyC: Phaser.GameObjects.Container;
-  private readonly torsoC: Phaser.GameObjects.Container;
+  private readonly inner: Phaser.GameObjects.Container;
   private readonly shadow: Phaser.GameObjects.Image;
-  private readonly tail: Phaser.GameObjects.Image;
-  private readonly headC: Phaser.GameObjects.Container;
-  private readonly head: Phaser.GameObjects.Image;
-  private readonly legs: LegRig[] = [];
+  private readonly bodyImg: Phaser.GameObjects.Image;
+  private readonly headImg: Phaser.GameObjects.Image;
+  private readonly tailImg: Phaser.GameObjects.Image;
+  private readonly legs: LegSprites[] = [];
 
   private facing = 1;
   private sx = 1;
@@ -74,27 +72,19 @@ export class Goat {
   private aimPower = 0;
   private aimPullX = 0;
   private aimPullY = 0;
-  private tilt = 0;
   private bobT = 0;
 
   private state: GoatState = 'idle';
   private stateTime = 0;
   private variant = 0;
   private commonBag: number[] = [];
-  private jumpKind: JumpKind = 'diagonal';
-  private readonly bodyBaseY: number;
 
   constructor(scene: Phaser.Scene, x: number, y: number, goatId: string) {
     this.scene = scene;
     this.x = x;
     this.y = y;
     this.skin = getSkin(goatId);
-
     const skin = this.skin;
-    const hips = skin.leg.hips;
-    const reach = legReach(skin);
-    const maxFoot = Math.max(...hips.map((h) => h.y + reach * h.scale));
-    this.bodyBaseY = -maxFoot;
 
     this.shadow = scene.add
       .image(x, y + 1, skin.shadow.key)
@@ -104,66 +94,37 @@ export class Goat {
 
     this.root = scene.add.container(x, y).setDepth(10);
     this.squash = scene.add.container(0, 0);
-    this.rig = scene.add.container(0, 0).setScale(RIG_SCALE);
-    this.bodyC = scene.add.container(0, this.bodyBaseY);
-    this.torsoC = scene.add.container(0, 0);
     this.root.add(this.squash);
-    this.squash.add(this.rig);
-    this.rig.add(this.bodyC);
 
-    this.tail = scene.add
-      .image(skin.tail.socketX, skin.tail.socketY, skin.tail.key)
-      .setOrigin(skin.tail.originX, skin.tail.originY)
-      .setDisplaySize(skin.tail.w, skin.tail.h);
-    this.torsoC.add(this.tail);
+    const inner = scene.add.container(0, 0).setScale(RIG_SCALE);
+    this.squash.add(inner);
+    this.inner = inner;
 
-    // Rear legs, then body, then front legs.
-    for (const hip of hips) {
-      if (hip.back) this.addLeg(hip);
-    }
-
-    this.bodyC.add(this.torsoC);
-
-    const body = scene.add
-      .image(0, 0, skin.body.key)
-      .setDisplaySize(skin.body.w, skin.body.h);
-    this.torsoC.add(body);
-
-    for (const hip of hips) {
-      if (!hip.back) this.addLeg(hip);
-    }
-
-    this.headC = scene.add.container(skin.head.socketX, skin.head.socketY);
-    this.head = scene.add
+    this.tailImg = scene.add.image(0, 0, skin.tail.key).setOrigin(skin.tail.originX, skin.tail.originY);
+    this.bodyImg = scene.add.image(0, 0, skin.body.key).setDisplaySize(skin.body.w, skin.body.h);
+    this.headImg = scene.add
       .image(0, 0, skin.head.key)
       .setOrigin(skin.head.originX, skin.head.originY)
       .setDisplaySize(skin.head.w, skin.head.h);
-    this.headC.add(this.head);
-    this.torsoC.add(this.headC);
-  }
 
-  /** Hip container carries the thigh; the shin hangs off the knee. */
-  private addLeg(hip: Hip): void {
-    const skin = this.skin;
-    const thighC = this.scene.add
-      .container(hip.x, hip.y)
-      .setScale(hip.scale);
-    const thigh = this.scene.add
-      .image(0, 0, skin.leg.thigh.key)
-      .setOrigin(0.5, 0.08)
-      .setDisplaySize(skin.leg.thigh.w, skin.leg.thigh.h);
-    thighC.add(thigh);
+    let backSeen = 0;
+    let frontSeen = 0;
+    for (const hip of skin.leg.hips) {
+      const side: 1 | -1 = hip.back ? (backSeen++ === 0 ? 1 : -1) : frontSeen++ === 0 ? 1 : -1;
+      const thigh = scene.add
+        .image(0, 0, skin.leg.thigh.key)
+        .setOrigin(0.5, 0.08)
+        .setDisplaySize(skin.leg.thigh.w, skin.leg.thigh.h);
+      const shin = scene.add
+        .image(0, 0, skin.leg.shin.key)
+        .setOrigin(0.5, 0.1)
+        .setDisplaySize(skin.leg.shin.w, skin.leg.shin.h);
+      inner.add(thigh);
+      inner.add(shin);
+      this.legs.push({ thigh, shin, back: hip.back, side });
+    }
 
-    const shinC = this.scene.add.container(0, skin.leg.thigh.h * 0.82);
-    const shin = this.scene.add
-      .image(0, 0, skin.leg.shin.key)
-      .setOrigin(0.5, 0.1)
-      .setDisplaySize(skin.leg.shin.w, skin.leg.shin.h);
-    shinC.add(shin);
-    thighC.add(shinC);
-
-    this.bodyC.add(thighC);
-    this.legs.push({ thighC, shinC, hip });
+    inner.add([this.tailImg, this.bodyImg, this.headImg]);
   }
 
   setAimPower(power: number): void {
@@ -187,18 +148,12 @@ export class Goat {
     this.y = y;
   }
 
-  launchPulse(vx = this.vx, vy = this.vy): void {
+  launchPulse(): void {
     this.sx = 0.88;
     this.sy = 1.18;
     this.grounded = false;
     this.state = 'jump';
     this.stateTime = 0;
-    this.jumpKind =
-      Math.abs(vy) > Math.abs(vx) * 0.95
-        ? 'steep'
-        : Math.abs(vx) > Math.abs(vy) * 1.45
-          ? 'flat'
-          : 'diagonal';
     this.rollVariant();
   }
 
@@ -266,99 +221,26 @@ export class Goat {
     }
 
     const style = VARIANT_STYLES[this.variant] ?? VARIANT_STYLES[0];
-    const t = this.stateTime;
+    if (this.state === 'idle') this.bobT += dt;
 
-    // Body anchor + tilt.
-    let bodyY = this.bodyBaseY;
-    let targetTilt = 0;
-    if (!this.grounded) {
-      targetTilt =
-        clamp((this.vx / 1500) * 14, -16, 16) + (this.vy > 0 ? 5 : -4);
-    }
+    // Launch direction (world y-up) while aiming; velocity in flight.
+    const pullLen = Math.hypot(this.aimPullX, this.aimPullY);
+    const aimX = pullLen > 1 ? -this.aimPullX / pullLen : 0;
+    const aimY = pullLen > 1 ? this.aimPullY / pullLen : 0;
 
-    if (this.state === 'idle') {
-      this.bobT += dt;
-      bodyY += Math.sin(this.bobT * 3.2 + style.phase) * 1.1 * style.bounce;
-    } else if (this.state === 'crouch') {
-      bodyY -= 2.4 + this.aimPower * 1.8 + Math.sin(t * 8 + style.phase) * 0.35;
-      targetTilt = -clamp(this.aimPullX / 260, -1, 1) * 7 * style.head;
-    } else if (this.state === 'jump') {
-      targetTilt +=
-        (this.jumpKind === 'steep' ? -9 : this.jumpKind === 'flat' ? 3 : -5) +
-        (style.phase - 2.5) * 1.1;
-    } else if (this.state === 'fall') {
-      targetTilt += 3;
-    } else if (this.state === 'land') {
-      bodyY += 1.5;
-    }
+    const pose = computePose({
+      state: this.state,
+      aimPower: this.aimPower,
+      aimX,
+      aimY,
+      velX: this.vx,
+      velY: -this.vy,
+      bobT: this.bobT,
+      bounce: style.bounce,
+      headScale: 1 + (style.head - 1) * 0.05,
+    });
 
-    this.tilt = lerp(this.tilt, targetTilt, dt * 9);
-    this.bodyC.y = this.bodyBaseY;
-    this.bodyC.setAngle(this.grounded ? 0 : this.tilt);
-    this.torsoC.y = bodyY - this.bodyBaseY;
-    this.torsoC.setAngle(this.grounded ? this.tilt * 0.55 : 0);
-
-    // Legs: thigh swings at the hip, shin folds at the knee. Positive
-    // rotation swings the hoof backwards (goat faces right).
-    for (const leg of this.legs) {
-      const back = leg.hip.back;
-      const phase = leg.hip.phase + style.phase;
-      let rot = 0;
-      let knee = 0.1;
-      if (this.state === 'idle') {
-        rot = Math.sin(this.bobT * 2.4 + phase) * 0.03;
-      } else if (this.state === 'crouch') {
-        const load = 0.7 + this.aimPower * 0.6;
-        rot = back ? -0.34 * load : 0.34 * load;
-        knee = back ? 0.95 * load : -0.85 * load;
-      } else if (this.state === 'jump') {
-        if (this.jumpKind === 'steep') {
-          rot = back ? 0.5 : -0.62;
-          knee = back ? 0.42 : -1.05;
-        } else if (this.jumpKind === 'flat') {
-          rot = back ? 0.58 : -0.34;
-          knee = back ? 0.5 : -0.6;
-        } else {
-          rot = back ? 0.42 : -0.48;
-          knee = back ? 0.38 : -0.85;
-        }
-      } else if (this.state === 'fall') {
-        // Gathered tuck, like the reference mid-air pose.
-        rot = back ? -0.3 : -0.55;
-        knee = back ? -1.05 : -1.25;
-      } else if (this.state === 'land') {
-        rot = back ? -0.26 : 0.26;
-        knee = 0.42;
-      }
-      leg.thighC.rotation = rot;
-      leg.shinC.rotation = knee;
-    }
-
-    // Tail: gentle wag, lifts in the air.
-    let tailRot = Math.sin(this.bobT * 2.0 + style.phase) * 0.06 * style.tail;
-    if (this.state === 'crouch') tailRot = -0.1;
-    else if (this.state === 'jump' || this.state === 'fall') tailRot = 0.25;
-    this.tail.rotation = tailRot;
-
-    // Head: bob, lean with the pull, look into the jump.
-    let headY = 0;
-    let headRot = 0;
-    if (this.state === 'idle') {
-      headY = Math.sin(this.bobT * 2.6 + style.phase) * 0.5 * style.head;
-    } else if (this.state === 'crouch') {
-      headY = 1.3;
-      headRot = -clamp(this.aimPullX / 260, -1, 1) * 0.12 * style.head;
-    } else if (this.state === 'jump') {
-      headY = -1.1;
-      headRot = -0.08 + (style.head - 1) * 0.06;
-    } else if (this.state === 'fall') {
-      headY = 1.4;
-      headRot = 0.12;
-    } else if (this.state === 'land') {
-      headY = 1.2;
-    }
-    this.headC.y = this.skin.head.socketY + headY;
-    this.headC.rotation = headRot;
+    this.applyPose(pose);
 
     // Squash/stretch, mirrored around the feet.
     if (aiming) {
@@ -369,6 +251,51 @@ export class Goat {
       this.sy = lerp(this.sy, 1, dt * 11);
     }
     this.squash.setScale(this.facing * this.sx, this.sy);
+  }
+
+  /** Project joints and hang the painted parts off the bones. */
+  private applyPose(pose: SkeletonPose): void {
+    const pel = project(pose.pelvis);
+    const chest = project(pose.chest);
+    const neck = project(pose.neck);
+    const headJ = project(pose.head);
+
+    this.bodyImg.setPosition((pel.x + chest.x) / 2, (pel.y + chest.y) / 2);
+    this.bodyImg.rotation = -pose.bodyAng;
+
+    this.headImg.setPosition(neck.x, neck.y + 8);
+    this.headImg.rotation = -pose.headAng;
+    this.headImg.setScale(pose.headScale);
+
+    const tb = project(pose.tailBase);
+    const tt = project(pose.tailTip);
+    this.tailImg.setPosition(tb.x, tb.y);
+    this.tailImg.rotation = Math.atan2(tt.y - tb.y, tt.x - tb.x) + 2.5;
+
+    // Far side first, then body, then near side; mirroring swaps which side
+    // reads as far, so depth follows the facing.
+    const farSign = this.facing > 0 ? -1 : 1;
+    pose.legs.forEach((lp) => {
+      const sprites = this.legs.find((l) => l.back === lp.back && l.side === lp.side);
+      if (!sprites) return;
+      const hipS = project(lp.hip);
+      const kneeS = project(lp.knee);
+      const hoofS = project(lp.hoof);
+      sprites.thigh.setPosition(hipS.x, hipS.y);
+      sprites.thigh.rotation = boneAngle(hipS.x, hipS.y, kneeS.x, kneeS.y);
+      sprites.shin.setPosition(kneeS.x, kneeS.y);
+      sprites.shin.rotation = boneAngle(kneeS.x, kneeS.y, hoofS.x, hoofS.y);
+      const far = lp.side * farSign < 0;
+      const tint = far ? 0xe8dfcf : 0xffffff;
+      sprites.thigh.setTint(tint);
+      sprites.shin.setTint(tint);
+      sprites.thigh.setDepth(depthFor(far, 0));
+      sprites.shin.setDepth(depthFor(far, 1));
+    });
+
+    this.tailImg.setDepth(2);
+    this.bodyImg.setDepth(3);
+    this.headImg.setDepth(5);
   }
 
   private rollVariant(): void {
@@ -415,4 +342,9 @@ export class Goat {
     this.root.destroy();
     this.shadow.destroy();
   }
+}
+
+/** Depth lanes: far legs behind the body, near legs in front. */
+function depthFor(far: boolean, part: number): number {
+  return far ? 1 + part * 0.1 : 4 + part * 0.1;
 }
