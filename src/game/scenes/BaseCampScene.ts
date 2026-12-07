@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
-import { getSkin, MANIFEST } from '../assets';
 import { assetStatus } from '../assets/status';
 import { GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import { BIOMES } from '../data/biomes';
-import { getGoat, type GoatDef } from '../data/goats';
+import { DEFAULT_GOAT } from '../data/goats';
 import { Backdrop } from '../objects/Backdrop';
 import { createGoat, type GoatLike } from '../objects/goatFactory';
 import { SaveData } from '../systems/SaveData';
@@ -18,10 +17,6 @@ export default class BaseCampScene extends Phaser.Scene {
   private save = SaveData.load();
   private backdrop!: Backdrop;
   private goat!: GoatLike;
-  private selectedGoat!: GoatDef;
-  private goatTagline?: Phaser.GameObjects.Text;
-  private goatStats?: Phaser.GameObjects.Text;
-  private goatBlurb?: Phaser.GameObjects.Text;
 
   constructor() {
     super('BaseCampScene');
@@ -33,11 +28,9 @@ export default class BaseCampScene extends Phaser.Scene {
 
     this.backdrop = new Backdrop(this, biome);
     this.drawForeground();
-    this.selectedGoat = getGoat();
-    this.goat = createGoat(this, 300, 1044, this.selectedGoat.id);
+    this.goat = createGoat(this, 360, 1044, DEFAULT_GOAT.id);
     this.goat.face(1);
     this.drawTitle();
-    this.drawGoatInfo();
     this.drawStats();
     this.drawButtons();
     this.drawFooter();
@@ -87,79 +80,6 @@ export default class BaseCampScene extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setDisplaySize(GAME_WIDTH, 360)
       .setDepth(-40);
-
-    // Tent on the right, like a postcard camp.
-    this.add
-      .image(575, 1050, 'camp-tent')
-      .setOrigin(0.5, 1)
-      .setDisplaySize(250, 202)
-      .setDepth(-35);
-
-    this.add
-      .image(590, 1014, 'glow')
-      .setTint(0xffb347)
-      .setScale(0.7)
-      .setAlpha(0.32)
-      .setDepth(-34);
-
-    // Campfire glow + stones + animated flame.
-    const glow = this.add
-      .image(430, 1000, 'glow')
-      .setTint(0xff9a45)
-      .setScale(2.0)
-      .setAlpha(0.46)
-      .setDepth(-34);
-    this.tweens.add({
-      targets: glow,
-      scale: 2.2,
-      alpha: 0.56,
-      duration: 1100,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
-
-    this.add
-      .image(430, 1044, 'camp-stones')
-      .setOrigin(0.5, 1)
-      .setDisplaySize(170, 48)
-      .setDepth(-30);
-
-    const fire = this.add
-      .image(430, 1044, 'camp-fire-0')
-      .setOrigin(0.5, 1)
-      .setDisplaySize(70, 90)
-      .setDepth(-29);
-    let frame = 0;
-    this.time.addEvent({
-      delay: 150,
-      loop: true,
-      callback: () => {
-        frame = (frame + 1) % MANIFEST.env.campFire.length;
-        fire.setTexture(MANIFEST.env.campFire[frame]);
-      },
-    });
-    this.tweens.add({
-      targets: fire,
-      scaleX: { from: 0.98, to: 1.04 },
-      scaleY: { from: 1.02, to: 0.97 },
-      duration: 260,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
-
-    this.add
-      .particles(430, 982, 'dot', {
-        speedY: { min: -70, max: -24 },
-        speedX: { min: -18, max: 18 },
-        lifespan: 1300,
-        frequency: 190,
-        scale: { start: 0.32, end: 0 },
-        alpha: { start: 0.75, end: 0 },
-        tint: 0xffb347,
-      })
-      .setDepth(-26);
   }
 
   private drawTitle(): void {
@@ -219,75 +139,10 @@ export default class BaseCampScene extends Phaser.Scene {
     });
   }
 
-  /** Single hero goat: nameplate with stats and blurb, no roster. */
-  private drawGoatInfo(): void {
-    const selected = this.selectedGoat;
-    const box = this.add.container(0, 0).setDepth(60).setAlpha(0);
-
-    const infoPanel = this.add
-      .nineslice(360, 560, 'ui-hint', undefined, 566, 112, 26, 26, 26, 26)
-      .setAlpha(0.72);
-    box.add(infoPanel);
-
-    this.goatTagline = this.add
-      .text(360, 520, `${selected.name} · ${selected.tagline}`, {
-        fontFamily: FONT,
-        fontSize: '13px',
-        color: hex(0xf5efe2),
-        letterSpacing: 1,
-        stroke: '#0a131c',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0.92);
-
-    this.goatStats = this.add
-      .text(360, 542, this.goatStatsText(), {
-        fontFamily: FONT,
-        fontSize: '10px',
-        color: hex(0xffe9a8),
-        letterSpacing: 2,
-        stroke: '#0a131c',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0.9);
-
-    this.goatBlurb = this.add
-      .text(360, 562, selected.blurb, {
-        fontFamily: FONT,
-        fontSize: '11px',
-        color: hex(0xd8e6ee),
-        align: 'center',
-        wordWrap: { width: 500 },
-        lineSpacing: 2,
-        stroke: '#0a131c',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5, 0)
-      .setResolution(2)
-      .setAlpha(0.88);
-
-    box.add([this.goatTagline, this.goatStats, this.goatBlurb]);
-    this.tweens.add({ targets: box, alpha: 1, duration: 600, delay: 300 });
-  }
-
-  private goatStatsText(def = this.selectedGoat): string {
-    const power = def.power;
-    const grip = def.grip;
-    const pct = (v: number): string => {
-      const delta = Math.round((v - 1) * 100);
-      return delta > 0 ? `+${delta}%` : delta < 0 ? `${delta}%` : 'base';
-    };
-    return `LAUNCH ${power.toFixed(2)}× (${pct(power)})  ·  GRIP ${grip.toFixed(2)}× (${pct(grip)})`;
-  }
-
   private drawStats(): void {
     const best = Math.round(this.save.bestAltitude);
     const bestText = this.add
-      .text(360, 646, `BEST CLIMB · ${best} m`, {
+      .text(360, 500, `BEST CLIMB · ${best} m`, {
         fontFamily: FONT,
         fontSize: '15px',
         color: hex(0xe8f1f5),
@@ -300,7 +155,7 @@ export default class BaseCampScene extends Phaser.Scene {
       .setAlpha(0);
 
     const perfectText = this.add
-      .text(360, 674, `PERFECT LANDINGS · ${this.save.totalPerfects}`, {
+      .text(360, 528, `PERFECT LANDINGS · ${this.save.totalPerfects}`, {
         fontFamily: FONT,
         fontSize: '12px',
         color: hex(0xbfd2dd),

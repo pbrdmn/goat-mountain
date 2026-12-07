@@ -703,114 +703,6 @@ function drawCampFire() {
   }
 }
 
-function drawCampTent() {
-  const W = 260;
-  const H = 210;
-  const { c, ctx } = makeCanvas(W, H);
-  ctx.translate(W * 0.5, H);
-
-  // Ground shadow.
-  ctx.fillStyle = 'rgba(28,48,30,0.28)';
-  ctx.beginPath();
-  ctx.ellipse(0, -4, 110, 13, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Right panel (in shadow).
-  const right = ctx.createLinearGradient(0, -170, 0, 0);
-  right.addColorStop(0, '#e0ac5e');
-  right.addColorStop(1, '#b97834');
-  ctx.fillStyle = right;
-  ctx.beginPath();
-  ctx.moveTo(10, -172);
-  ctx.lineTo(108, -6);
-  ctx.lineTo(-6, 0);
-  ctx.closePath();
-  ctx.fill();
-
-  // Left panel (sunlit canvas).
-  const left = ctx.createLinearGradient(-90, -130, 0, 0);
-  left.addColorStop(0, '#f6d48c');
-  left.addColorStop(0.7, '#e8b768');
-  left.addColorStop(1, '#cf9149');
-  ctx.fillStyle = left;
-  ctx.beginPath();
-  ctx.moveTo(10, -172);
-  ctx.lineTo(-108, -6);
-  ctx.lineTo(-6, 0);
-  ctx.closePath();
-  ctx.fill();
-
-  // Dark opening.
-  const opening = ctx.createLinearGradient(0, -120, 0, 0);
-  opening.addColorStop(0, '#281b19');
-  opening.addColorStop(1, '#100b0d');
-  ctx.fillStyle = opening;
-  ctx.beginPath();
-  ctx.moveTo(-42, 0);
-  ctx.lineTo(10, 0);
-  ctx.lineTo(10, -112);
-  ctx.closePath();
-  ctx.fill();
-
-  // Ridge pole and guy lines.
-  ctx.strokeStyle = '#5f4024';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(10, -176);
-  ctx.lineTo(10, 0);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(74,52,30,0.72)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(10, -168);
-  ctx.lineTo(-146, 4);
-  ctx.moveTo(10, -168);
-  ctx.lineTo(150, 5);
-  ctx.stroke();
-  ctx.strokeStyle = '#d8b66a';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-8, -150);
-  ctx.lineTo(-108, -10);
-  ctx.stroke();
-
-  // Canvas folds and a warm rim along the ridge.
-  ctx.strokeStyle = 'rgba(120,74,34,0.28)';
-  ctx.lineWidth = 1.3;
-  for (let i = 0; i < 4; i += 1) {
-    const t = 0.18 + i * 0.16;
-    ctx.beginPath();
-    ctx.moveTo(-98 + t * 96, -8 - t * 150);
-    ctx.lineTo(-8 - t * 6, -4);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(255,235,180,0.45)';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(10, -174);
-  ctx.lineTo(-106, -7);
-  ctx.stroke();
-
-  // A rolled bedroll beside the tent.
-  ctx.fillStyle = '#6d7d48';
-  ctx.beginPath();
-  ctx.roundRect(108, -34, 34, 14, 7);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(35,45,25,0.45)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.strokeStyle = '#c9a55c';
-  ctx.beginPath();
-  ctx.moveTo(116, -34);
-  ctx.lineTo(116, -20);
-  ctx.moveTo(126, -34);
-  ctx.lineTo(126, -20);
-  ctx.stroke();
-
-  addImage('camp-tent', 'art/env/camp-tent.png', W, H);
-  saveCanvas(c, 'art/env/camp-tent.png');
-}
-
 function drawCampGround() {
   const W = 720;
   const H = 360;
@@ -891,29 +783,6 @@ function drawCampGround() {
 
   addImage('camp-ground', 'art/env/camp-ground.png', W, H, 1);
   saveCanvas(c, 'art/env/camp-ground.png');
-}
-
-function drawCampStones() {
-  const W = 170;
-  const H = 48;
-  const { c, ctx } = makeCanvas(W, H);
-  const rand = rngSeed(2222);
-  // A loose ring of blue-grey fire stones.
-  for (let i = 0; i < 11; i += 1) {
-    const a = (i / 11) * Math.PI * 2;
-    const x = W * 0.5 + Math.cos(a) * 54;
-    const y = H * 0.56 + Math.sin(a) * 10;
-    ctx.fillStyle = i % 2 ? '#596b7c' : '#465766';
-    ctx.beginPath();
-    ctx.ellipse(x, y, 8 + rand() * 4, 4 + rand() * 2.5, a, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.beginPath();
-    ctx.ellipse(x - 1, y - 1.5, 4 + rand() * 2, 1.4, a, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  addImage('camp-stones', 'art/env/camp-stones.png', W, H);
-  saveCanvas(c, 'art/env/camp-stones.png');
 }
 
 function drawBubble() {
@@ -1012,9 +881,7 @@ export function buildElements() {
   drawLedgeVines();
   drawLedgeOverlays();
   drawCampFire();
-  drawCampTent();
   drawCampGround();
-  drawCampStones();
   drawBubble();
   drawParticles();
 }
