@@ -77,6 +77,10 @@ export default class ClimbScene extends Phaser.Scene {
 
   private lastTapAt = -999999;
   private landedAt = -999999;
+  /** Ledge launched from + whether that launch pointed down, so a deliberate
+      descent can pass through its own ledge instead of re-landing on it. */
+  private launchLedgeId: number | null = null;
+  private launchDown = false;
   private perfectAwarded = false;
 
   private fallApexY = 0;
@@ -119,6 +123,8 @@ export default class ClimbScene extends Phaser.Scene {
     this.pointerY = 0;
     this.lastTapAt = -999999;
     this.landedAt = -999999;
+    this.launchLedgeId = null;
+    this.launchDown = false;
     this.perfectAwarded = false;
     this.fallApexY = 0;
     this.trailPoints = [];
@@ -652,6 +658,9 @@ export default class ClimbScene extends Phaser.Scene {
     this.goat.grounded = false;
     this.goat.launchPulse();
     this.fallApexY = this.goat.y;
+    // Remember the source ledge; a downward launch lets the goat drop past it.
+    this.launchLedgeId = this.currentLedge?.id ?? null;
+    this.launchDown = dirY > 0.25;
     this.currentLedge = null;
     this.trailPoints = [];
     this.trailTimer = 0;
@@ -773,6 +782,8 @@ export default class ClimbScene extends Phaser.Scene {
     if (this.goat.vy > 0) {
       for (const l of this.gen.ledges) {
         if (l.broken) continue;
+        // A downward launch passes through the ledge it left.
+        if (this.launchDown && l.id === this.launchLedgeId) continue;
         if (prevY <= l.topY && this.goat.y >= l.topY) {
           const grab = 18 * this.mods.grip;
           if (
@@ -805,6 +816,8 @@ export default class ClimbScene extends Phaser.Scene {
 
     this.currentLedge = ledge;
     this.fallApexY = ledge.topY;
+    this.launchLedgeId = null;
+    this.launchDown = false;
     this.trailPoints = [];
     this.campTriggerAt = -1;
     this.campLedge = null;
