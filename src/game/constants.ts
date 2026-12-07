@@ -21,7 +21,7 @@ export const FIXED_DT = 1 / 120;
 
 export const MAX_HEALTH = 100;
 export const SAFE_FALL_M = 15;
-export const PERFECT_WINDOW_MS = 280;
+export const PERFECT_WINDOW_MS = 150;
 export const PERFECT_HEAL = 5;
 
 export const START_ALTITUDE_M = 10;

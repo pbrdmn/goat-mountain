@@ -859,7 +859,8 @@ export default class ClimbScene extends Phaser.Scene {
       ledge.crumbleT = 1.5 * this.mods.crumbleTime;
     }
 
-    if (ledge.type === 'camp' && !ledge.campUsed) {
+    // Camps refill health on every landing, not just the first visit.
+    if (ledge.type === 'camp') {
       this.registerCamp(ledge);
       this.campLedge = ledge;
       this.campTriggerAt = this.realTime + 0.75;
