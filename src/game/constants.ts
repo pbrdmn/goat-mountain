@@ -23,6 +23,8 @@ export const MAX_HEALTH = 100;
 export const SAFE_FALL_M = 15;
 export const PERFECT_WINDOW_MS = 150;
 export const PERFECT_HEAL = 5;
+/** Each consecutive perfect multiplies launch power by this (1.05^flow). */
+export const PERFECT_FLOW_GAIN = 1.05;
 
 /** Fraction of landing momentum an ice ledge keeps as sideways slide. */
 export const ICE_SLIDE = 0.65;

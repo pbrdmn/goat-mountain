@@ -7,6 +7,7 @@ import {
   GRAVITY,
   ICE_SLIDE,
   MAX_HEALTH,
+  PERFECT_FLOW_GAIN,
   PERFECT_HEAL,
   PERFECT_WINDOW_MS,
   PPM,
@@ -229,6 +230,8 @@ export default class ClimbScene extends Phaser.Scene {
       backdrop: this.backdrop,
       focus: this.focusGfx,
       altitude: () => this.altitude(),
+      // Chained perfect landings compound the launch power: 1.05^flow.
+      launchMultiplier: () => PERFECT_FLOW_GAIN ** this.progress.flow,
       setFrozen: (frozen) => {
         this.frozen = frozen;
         this.clocks.accumulator = 0;

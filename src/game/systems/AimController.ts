@@ -26,6 +26,8 @@ export interface AimDeps {
   focus: Phaser.GameObjects.Rectangle;
   /** Current altitude in metres, for wind selection. */
   altitude: () => number;
+  /** Launch power multiplier from the perfect-flow streak (1.05^flow). */
+  launchMultiplier: () => number;
   /** World freeze follows the aim; the accumulator resets with it. */
   setFrozen: (frozen: boolean) => void;
   onLaunch: (launch: AimLaunch) => void;
@@ -43,6 +45,7 @@ export class AimController {
   private readonly backdrop: Backdrop;
   private readonly focus: Phaser.GameObjects.Rectangle;
   private readonly altitude: () => number;
+  private readonly launchMultiplier: () => number;
   private readonly setFrozen: (frozen: boolean) => void;
   private readonly onLaunch: (launch: AimLaunch) => void;
 
@@ -71,6 +74,7 @@ export class AimController {
     this.backdrop = deps.backdrop;
     this.focus = deps.focus;
     this.altitude = deps.altitude;
+    this.launchMultiplier = deps.launchMultiplier;
     this.setFrozen = deps.setFrozen;
     this.onLaunch = deps.onLaunch;
     this.gfx = scene.add.graphics().setDepth(20);
@@ -180,7 +184,7 @@ export class AimController {
   private fire(): void {
     const len = Math.hypot(this.pullX, this.pullY);
     const power = Math.min(1, len / MAX_PULL);
-    const speed = power * MAX_LAUNCH_SPEED;
+    const speed = power * MAX_LAUNCH_SPEED * this.launchMultiplier();
     const dirX = -this.pullX / len;
     const dirY = -this.pullY / len;
     this.tapAt = null;
@@ -227,7 +231,9 @@ export class AimController {
     if (len > 4) {
       const ux = -this.pullX / len;
       const uy = -this.pullY / len;
-      const speed = power * MAX_LAUNCH_SPEED;
+      // Same multiplied speed as fire(), so the preview shows the true
+      // boosted arc while the flow streak is running.
+      const speed = power * MAX_LAUNCH_SPEED * this.launchMultiplier();
       const vx = ux * speed;
       const vy = uy * speed;
 
