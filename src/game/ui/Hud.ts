@@ -46,7 +46,6 @@ export class Hud {
   private lastHealth = -1;
   private lastFlow = -1;
   private lastWindLabel = '';
-  private maxHealth = MAX_HEALTH;
 
   constructor(scene: Phaser.Scene, soundOn: boolean) {
     this.scene = scene;
@@ -255,17 +254,8 @@ export class Hud {
   }
 
   setHealth(value: number): void {
-    const v = Math.max(0, Math.min(this.maxHealth, value));
+    const v = Math.max(0, Math.min(MAX_HEALTH, value));
     if (Math.round(v) === this.lastHealth) return;
-    this.lastHealth = Math.round(v);
-    this.drawHealth(v);
-  }
-
-  setMaxHealth(value: number): void {
-    const next = Math.max(1, Math.round(value));
-    if (next === this.maxHealth) return;
-    this.maxHealth = next;
-    const v = Math.max(0, Math.min(this.maxHealth, this.lastHealth >= 0 ? this.lastHealth : value));
     this.lastHealth = Math.round(v);
     this.drawHealth(v);
   }
@@ -474,7 +464,7 @@ export class Hud {
   private drawHealth(value: number): void {
     const w = 276;
     const h = 10;
-    const ratio = value / this.maxHealth;
+    const ratio = value / MAX_HEALTH;
 
     const color =
       ratio > 0.5

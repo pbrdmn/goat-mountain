@@ -126,14 +126,9 @@ export function biomeAtAltitude(altitudeM: number): Biome {
   return BIOMES[BIOMES.length - 1];
 }
 
-export function biomeIndexAtAltitude(altitudeM: number): number {
-  const b = biomeAtAltitude(altitudeM);
-  return BIOMES.indexOf(b);
-}
-
+/** Altitude of the next camp (the current biome's upper boundary), if any. */
 export function nextCampAltitude(altitudeM: number): number | null {
-  const i = biomeIndexAtAltitude(altitudeM);
-  const next = BIOMES[i];
-  if (!next || !Number.isFinite(next.endM)) return null;
-  return next.endM;
+  const biome = biomeAtAltitude(altitudeM);
+  if (!Number.isFinite(biome.endM)) return null;
+  return biome.endM;
 }

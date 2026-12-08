@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { getSkin, type GoatSkin, type Hip } from '../assets';
+import { DEFAULT_SKIN, type GoatSkin, type Hip } from '../assets';
 import { clamp, lerp } from '../util/math';
 
 /** The painted rig is authored a little larger than the old vector puppet. */
@@ -49,7 +49,6 @@ export class Goat {
   readonly scene: Phaser.Scene;
   readonly root: Phaser.GameObjects.Container;
   readonly skin: GoatSkin;
-  readonly skinId: string;
 
   x: number;
   y: number;
@@ -83,12 +82,11 @@ export class Goat {
   private jumpKind: JumpKind = 'diagonal';
   private readonly bodyBaseY: number;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, goatId: string) {
+  constructor(scene: Phaser.Scene, x: number, y: number) {
     this.scene = scene;
     this.x = x;
     this.y = y;
-    this.skin = getSkin(goatId);
-    this.skinId = goatId;
+    this.skin = DEFAULT_SKIN;
 
     const skin = this.skin;
     const hips = skin.leg.hips;

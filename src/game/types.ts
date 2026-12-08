@@ -38,7 +38,6 @@ export interface LedgeDef {
   type: LedgeType;
   biomeId: BiomeId;
   campIndex?: number;
-  campUsed?: boolean;
   broken?: boolean;
   crumbleT?: number;
   movePhase?: number;
@@ -48,5 +47,4 @@ export interface LedgeDef {
 export interface Checkpoint {
   campIndex: number;
   altitude: number;
-  biomeIndex: number;
 }

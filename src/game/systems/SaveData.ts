@@ -1,10 +1,8 @@
 import type { Checkpoint } from '../types';
 
 const KEY = 'goat-mountain-save-v1';
-const VERSION = 4;
 
 export interface SaveState {
-  version: number;
   seed: number;
   bestAltitude: number;
   checkpoint: Checkpoint | null;
@@ -14,7 +12,6 @@ export interface SaveState {
 
 function freshSave(): SaveState {
   return {
-    version: VERSION,
     seed: SaveData.newSeed(),
     bestAltitude: 0,
     checkpoint: null,
@@ -24,14 +21,13 @@ function freshSave(): SaveState {
 }
 
 export const SaveData = {
-  /** v4 dropped gear, rescues and goat selection; legacy fields are ignored. */
+  /** Unknown legacy fields (gear, rescues, goat selection) are ignored. */
   load(): SaveState {
     try {
       const raw = localStorage.getItem(KEY);
       if (!raw) return freshSave();
       const parsed = JSON.parse(raw) as Partial<SaveState>;
       return {
-        version: VERSION,
         seed: typeof parsed.seed === 'number' ? parsed.seed : freshSave().seed,
         bestAltitude: parsed.bestAltitude ?? 0,
         checkpoint: parsed.checkpoint ?? null,

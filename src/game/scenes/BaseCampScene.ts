@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { assetStatus } from '../assets/status';
 import { GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import { BIOMES } from '../data/biomes';
-import { DEFAULT_GOAT } from '../data/goats';
 import { Backdrop } from '../objects/Backdrop';
 import { createGoat, type GoatLike } from '../objects/goatFactory';
 import { SaveData } from '../systems/SaveData';
@@ -25,7 +24,7 @@ export default class BaseCampScene extends Phaser.Scene {
 
     this.backdrop = new Backdrop(this, biome);
     this.drawForeground();
-    this.goat = createGoat(this, 360, 1044, DEFAULT_GOAT.id);
+    this.goat = createGoat(this, 360, 1044);
     this.goat.face(1);
     this.drawTitle();
     this.drawStats();

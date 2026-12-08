@@ -5,6 +5,7 @@ import {
   GAME_HEIGHT,
   GAME_WIDTH,
   GRAVITY,
+  ICE_SLIDE,
   MAX_HEALTH,
   MAX_LAUNCH_SPEED,
   MAX_PULL,
@@ -17,13 +18,11 @@ import {
   WORLD_LEFT,
   WORLD_RIGHT,
 } from '../constants';
-import { BIOMES, biomeAtAltitude, biomeIndexAtAltitude, nextCampAltitude } from '../data/biomes';
-import { DEFAULT_GOAT } from '../data/goats';
+import { BIOMES, biomeAtAltitude, nextCampAltitude } from '../data/biomes';
 import { Backdrop } from '../objects/Backdrop';
 import { createGoat, type GoatLike } from '../objects/goatFactory';
 import { createLedgeView } from '../objects/ledgeView';
 import { LedgeGenerator } from '../systems/LedgeGenerator';
-import { computeModifiers, type Modifiers } from '../systems/Modifiers';
 import { SaveData, type SaveState } from '../systems/SaveData';
 import type { LedgeDef } from '../types';
 import { makeButton } from '../ui/Button';
@@ -94,8 +93,6 @@ export default class ClimbScene extends Phaser.Scene {
   private overlay?: Phaser.GameObjects.Container;
   private campTriggerAt = -1;
   private campLedge: LedgeDef | null = null;
-  private mods!: Modifiers;
-  private maxHealth = MAX_HEALTH;
 
   private gameOver = false;
   private firstLaunch = false;
@@ -186,9 +183,7 @@ export default class ClimbScene extends Phaser.Scene {
       }
     }
 
-    this.mods = computeModifiers();
-    this.maxHealth = this.mods.maxHealth;
-    this.health = this.maxHealth;
+    this.health = MAX_HEALTH;
     this.bestAltitude = this.save.bestAltitude;
   }
 
@@ -206,7 +201,7 @@ export default class ClimbScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(900);
 
-    this.goat = createGoat(this, start.x, start.topY, DEFAULT_GOAT.id);
+    this.goat = createGoat(this, start.x, start.topY);
     this.goat.grounded = true;
     this.currentLedge = start;
     this.fallApexY = start.topY;
@@ -214,7 +209,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud = new Hud(this, this.save.sound);
     const startBiome = biomeAtAltitude(-start.topY / PPM);
     this.hud.setBiome(startBiome);
-    this.hud.setMaxHealth(this.maxHealth);
     this.hud.setHealth(this.health);
     this.rerollWind();
     this.hud.onToggleSound = () => {
@@ -248,7 +242,6 @@ export default class ClimbScene extends Phaser.Scene {
       this.save.checkpoint = {
         campIndex: this.startCampIndex,
         altitude: alt,
-        biomeIndex: biomeIndexAtAltitude(alt),
       };
       this.save.bestAltitude = Math.max(this.save.bestAltitude, alt);
       SaveData.write(this.save);
@@ -316,8 +309,6 @@ export default class ClimbScene extends Phaser.Scene {
         viewCount: scene.ledgeViews.size,
         fps: Math.round(scene.game.loop.actualFps),
         camY: scene.cameras.main.scrollY,
-        goat: scene.goat.skinId,
-        maxHealth: scene.maxHealth,
         pointerDown: scene.pointerDown,
         checkpoint: scene.save.checkpoint,
       }),
@@ -325,7 +316,6 @@ export default class ClimbScene extends Phaser.Scene {
         const camp = scene.gen.findCamp(index);
         if (!camp) return false;
         placeOn(camp);
-        camp.campUsed = false;
         scene.syncVisibleLedges();
         scene.registerCamp(camp);
         scene.showCampToast(camp);
@@ -437,7 +427,6 @@ export default class ClimbScene extends Phaser.Scene {
     if (this.startCampIndex > 0) {
       const camp = this.gen.generateUntilCamp(this.startCampIndex);
       if (camp) {
-        camp.campUsed = true;
         start = camp;
       }
     }
@@ -552,7 +541,7 @@ export default class ClimbScene extends Phaser.Scene {
     if (this.goat.grounded) {
       if (
         !this.perfectAwarded &&
-        now - this.landedAt <= this.mods.perfectWindow &&
+        now - this.landedAt <= PERFECT_WINDOW_MS &&
         this.health > 0
       ) {
         this.awardPerfect();
@@ -640,7 +629,7 @@ export default class ClimbScene extends Phaser.Scene {
     }
 
     const power = Math.min(1, len / MAX_PULL);
-    const speed = power * MAX_LAUNCH_SPEED * this.mods.launch;
+    const speed = power * MAX_LAUNCH_SPEED;
     const dirX = -this.pullX / len;
     const dirY = -this.pullY / len;
 
@@ -766,7 +755,7 @@ export default class ClimbScene extends Phaser.Scene {
         // A downward launch passes through the ledge it left.
         if (this.launchDown && l.id === this.launchLedgeId) continue;
         if (prevY <= l.topY && this.goat.y >= l.topY) {
-          const grab = 18 * this.mods.grip;
+          const grab = 18;
           if (
             this.goat.x >= l.x - l.width / 2 - grab &&
             this.goat.x <= l.x + l.width / 2 + grab
@@ -808,7 +797,7 @@ export default class ClimbScene extends Phaser.Scene {
     if (
       damage <= 0 &&
       !this.perfectAwarded &&
-      now - this.lastTapAt <= this.mods.perfectWindow
+      now - this.lastTapAt <= PERFECT_WINDOW_MS
     ) {
       perfect = true;
     }
@@ -819,7 +808,7 @@ export default class ClimbScene extends Phaser.Scene {
     if (perfect || ledge.type !== 'ice') {
       this.slideVx = 0;
     } else {
-      this.slideVx = clamp(impactVx * this.mods.iceSlide, -650, 650);
+      this.slideVx = clamp(impactVx * ICE_SLIDE, -650, 650);
     }
     this.dust(this.goat.x, this.goat.y, 0xfff3d0, 200, 340, 9);
 
@@ -837,7 +826,7 @@ export default class ClimbScene extends Phaser.Scene {
     if (perfect) this.awardPerfect();
 
     if (ledge.type === 'crumbly' && !ledge.broken) {
-      ledge.crumbleT = 1.5 * this.mods.crumbleTime;
+      ledge.crumbleT = 1.5;
     }
 
     // Camps refill health on every landing, not just the first visit.
@@ -855,16 +844,16 @@ export default class ClimbScene extends Phaser.Scene {
   }
 
   private computeFallDamage(fallM: number): number {
-    const over = Math.max(0, fallM - SAFE_FALL_M - this.mods.safeFall);
+    const over = Math.max(0, fallM - SAFE_FALL_M);
     if (over <= 0) return 0;
-    return Math.min(100, 8 * Math.pow(over / 10, 1.4)) * this.mods.fallDamage;
+    return Math.min(100, 8 * Math.pow(over / 10, 1.4));
   }
 
   private awardPerfect(): void {
     this.perfectAwarded = true;
     this.flow += 1;
     this.perfectsThisRun += 1;
-    this.health = Math.min(this.maxHealth, this.health + this.mods.perfectHeal);
+    this.health = Math.min(MAX_HEALTH, this.health + PERFECT_HEAL);
     this.goat.perfectFlash();
     this.hud.showPerfect(this.goat.x, this.goat.y, this.flow);
     this.hud.setFlow(this.flow);
@@ -907,15 +896,13 @@ export default class ClimbScene extends Phaser.Scene {
   }
 
   private registerCamp(ledge: LedgeDef): void {
-    ledge.campUsed = true;
-    this.health = this.maxHealth;
+    this.health = MAX_HEALTH;
     const alt = this.altitude();
     this.save.seed = this.seed;
     this.save.bestAltitude = Math.max(this.save.bestAltitude, Math.floor(alt));
     this.save.checkpoint = {
       campIndex: ledge.campIndex ?? this.startCampIndex + 1,
       altitude: Math.round(alt),
-      biomeIndex: biomeIndexAtAltitude(alt),
     };
     SaveData.write(this.save);
     this.hud.setHealth(this.health);
@@ -1107,14 +1094,14 @@ export default class ClimbScene extends Phaser.Scene {
     if (len > 4) {
       const ux = -this.pullX / len;
       const uy = -this.pullY / len;
-      const speed = power * MAX_LAUNCH_SPEED * this.mods.launch;
+      const speed = power * MAX_LAUNCH_SPEED;
       const vx = ux * speed;
       const vy = uy * speed;
 
       // Short trajectory preview — deliberately not the whole arc. Wind is
       // held for the jump, so the dots show the true drift.
       const previewWind = this.currentWindX();
-      const steps = Math.round(26 * this.mods.preview);
+      const steps = 26;
       for (let i = 0; i < steps; i += 1) {
         const t = i * 0.028;
         const x = this.goat.x + vx * t + 0.5 * previewWind * t * t;

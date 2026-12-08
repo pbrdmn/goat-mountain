@@ -10,14 +10,9 @@ export const puppetForced = (): boolean =>
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).has('puppet');
 
-export function createGoat(
-  scene: Phaser.Scene,
-  x: number,
-  y: number,
-  goatId: string
-): GoatLike {
+export function createGoat(scene: Phaser.Scene, x: number, y: number): GoatLike {
   if (!puppetForced() && sheetGoatAvailable(scene)) {
-    return new GoatSheet(scene, x, y, goatId);
+    return new GoatSheet(scene, x, y);
   }
-  return new Goat(scene, x, y, goatId);
+  return new Goat(scene, x, y);
 }

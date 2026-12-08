@@ -49,7 +49,6 @@ export interface TailPart extends BodyPart {
 export interface GoatSkin {
   id: string;
   name: string;
-  weight: number;
   body: BodyPart;
   head: HeadPart;
   leg: LegParts;
@@ -75,8 +74,4 @@ export const MANIFEST = raw as unknown as AssetManifest;
 
 export const SKINS = MANIFEST.skins;
 export const DEFAULT_SKIN = SKINS.bramble;
-
-export function getSkin(id: string | undefined): GoatSkin {
-  return (id && SKINS[id]) || DEFAULT_SKIN;
-}
 

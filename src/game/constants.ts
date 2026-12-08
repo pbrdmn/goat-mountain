@@ -24,6 +24,9 @@ export const SAFE_FALL_M = 15;
 export const PERFECT_WINDOW_MS = 150;
 export const PERFECT_HEAL = 5;
 
+/** Fraction of landing momentum an ice ledge keeps as sideways slide. */
+export const ICE_SLIDE = 0.65;
+
 export const START_ALTITUDE_M = 10;
 export const WORLD_LEFT = 46;
 export const WORLD_RIGHT = GAME_WIDTH - 46;

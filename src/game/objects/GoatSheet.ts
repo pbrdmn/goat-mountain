@@ -36,7 +36,6 @@ export function sheetGoatAvailable(scene: Phaser.Scene): boolean {
 export class GoatSheet {
   readonly scene: Phaser.Scene;
   readonly root: Phaser.GameObjects.Container;
-  readonly skinId: string;
 
   x: number;
   y: number;
@@ -58,11 +57,10 @@ export class GoatSheet {
   private state: GoatState = 'idle';
   private stateTime = 0;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, goatId: string) {
+  constructor(scene: Phaser.Scene, x: number, y: number) {
     this.scene = scene;
     this.x = x;
     this.y = y;
-    this.skinId = goatId;
 
     this.shadow = scene.add
       .image(x, y + 1, 'goat-shadow')
