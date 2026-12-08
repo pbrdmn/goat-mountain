@@ -10,7 +10,6 @@ import {
   PERFECT_HEAL,
   PERFECT_WINDOW_MS,
   PPM,
-  SAFE_FALL_M,
   WORLD_LEFT,
   WORLD_RIGHT,
 } from '../constants';
@@ -27,6 +26,7 @@ import type { LedgeDef } from '../types';
 import { makeButton } from '../ui/Button';
 import { Hud } from '../ui/Hud';
 import { sfx } from '../util/audio';
+import { fallDamage } from '../util/fallDamage';
 import { clamp } from '../util/math';
 import { hex, makeText } from '../util/style';
 import { fadeOutAndRun } from '../util/transition';
@@ -618,7 +618,7 @@ export default class ClimbScene extends Phaser.Scene {
   private land(ledge: LedgeDef): void {
     const fallPx = Math.max(0, this.goat.y - this.flight.fallApexY);
     const fallM = fallPx / PPM;
-    const damage = this.computeFallDamage(fallM);
+    const damage = fallDamage(fallM);
     const impactVx = this.goat.vx;
 
     this.goat.y = ledge.topY;
@@ -690,12 +690,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.aim.beginIfHeld();
 
     if (this.progress.health <= 0) this.die();
-  }
-
-  private computeFallDamage(fallM: number): number {
-    const over = Math.max(0, fallM - SAFE_FALL_M);
-    if (over <= 0) return 0;
-    return Math.min(100, 8 * Math.pow(over / 10, 1.4));
   }
 
   private awardPerfect(): void {
