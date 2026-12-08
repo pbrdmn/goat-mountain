@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { assetStatus } from '../assets/status';
 import { GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import { BIOMES } from '../data/biomes';
+import { debugCampIndex, hasDebugParam } from '../dev/debug';
 import { Backdrop } from '../objects/Backdrop';
 import type { GoatBase } from '../objects/GoatBase';
 import { createGoat } from '../objects/goatFactory';
@@ -56,8 +57,7 @@ export default class BaseCampScene extends Phaser.Scene {
     this.cameras.main.fadeIn(300, 11, 17, 24);
 
     // Dev shortcut: /?debug=1&camp=1 jumps straight onto a camp for testing.
-    const params = new URLSearchParams(window.location.search);
-    if (params.has('camp') && params.has('debug')) {
+    if (hasDebugParam() && debugCampIndex() >= 1) {
       this.time.delayedCall(400, () => this.startClimb('new'));
     }
   }

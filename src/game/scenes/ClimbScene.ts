@@ -7,10 +7,6 @@ import {
   GRAVITY,
   ICE_SLIDE,
   MAX_HEALTH,
-  MAX_LAUNCH_SPEED,
-  MAX_PULL,
-  MIN_PULL,
-  MIN_AIM_HOLD_MS,
   PERFECT_HEAL,
   PERFECT_WINDOW_MS,
   PPM,
@@ -19,10 +15,12 @@ import {
   WORLD_RIGHT,
 } from '../constants';
 import { BIOMES, biomeAtAltitude, nextCampAltitude } from '../data/biomes';
+import { debugCampIndex, hasDebugParam, highestLedge } from '../dev/debug';
 import { Backdrop } from '../objects/Backdrop';
 import type { GoatBase } from '../objects/GoatBase';
 import { createGoat } from '../objects/goatFactory';
-import { createLedgeView } from '../objects/ledgeView';
+import { LedgeViews } from '../objects/LedgeViews';
+import { AimController, type AimLaunch } from '../systems/AimController';
 import { LedgeGenerator } from '../systems/LedgeGenerator';
 import { SaveData, toggleSound, type SaveState } from '../systems/SaveData';
 import type { LedgeDef } from '../types';
@@ -38,6 +36,81 @@ interface ClimbData {
   seed?: number;
 }
 
+/** Per-run progress: what the HUD reads and the save reflects. */
+interface RunProgress {
+  health: number;
+  flow: number;
+  perfectsThisRun: number;
+  bestAltitude: number;
+  biomeId: string;
+}
+
+/** Bookkeeping for the current flight and its landing. */
+interface Flight {
+  currentLedge: LedgeDef | null;
+  /** Highest point of the current fall, for fall damage. */
+  fallApexY: number;
+  /** Ledge launched from + whether that launch pointed down, so a deliberate
+      descent can pass through its own ledge instead of re-landing on it. */
+  launchLedgeId: number | null;
+  launchDown: boolean;
+  perfectAwarded: boolean;
+  /** Whether the current landing took damage; blocks late-tap perfects so
+      both perfect paths agree that a perfect means a clean landing. */
+  landedDamaged: boolean;
+  /** Wall-clock time of the current landing, for the perfect window. */
+  landedAt: number | null;
+  slideVx: number;
+}
+
+/**
+ * The run's clocks: simTime is the fixed-step physics clock (advances only
+ * while un-frozen), realTime is the clamped-dt clock for choreography
+ * (camp toasts, save throttling), and the accumulator is fixed-step debt.
+ */
+interface Clocks {
+  accumulator: number;
+  realTime: number;
+  simTime: number;
+}
+
+/** Fading dots trailing the goat in flight. */
+interface Trail {
+  points: Array<{ x: number; y: number }>;
+  timer: number;
+}
+
+/** Pending camp toast, fired shortly after landing on a camp. */
+interface CampUi {
+  triggerAt: number | null;
+  ledge: LedgeDef | null;
+}
+
+const freshProgress = (): RunProgress => ({
+  health: MAX_HEALTH,
+  flow: 0,
+  perfectsThisRun: 0,
+  bestAltitude: 0,
+  biomeId: '',
+});
+
+const freshFlight = (): Flight => ({
+  currentLedge: null,
+  fallApexY: 0,
+  launchLedgeId: null,
+  launchDown: false,
+  perfectAwarded: false,
+  landedDamaged: false,
+  landedAt: null,
+  slideVx: 0,
+});
+
+const freshClocks = (): Clocks => ({ accumulator: 0, realTime: 0, simTime: 0 });
+
+const freshTrail = (): Trail => ({ points: [], timer: 0 });
+
+const freshCampUi = (): CampUi => ({ triggerAt: null, ledge: null });
+
 export default class ClimbScene extends Phaser.Scene {
   private save!: SaveState;
   private seed = 0;
@@ -45,59 +118,25 @@ export default class ClimbScene extends Phaser.Scene {
   private fromCamp = false;
 
   private gen!: LedgeGenerator;
-  private ledgeViews = new Map<number, Phaser.GameObjects.Container>();
+  private ledgeViews!: LedgeViews;
 
   private backdrop!: Backdrop;
   private goat!: GoatBase;
   private hud!: Hud;
-  private aimGfx!: Phaser.GameObjects.Graphics;
+  private aim!: AimController;
   private trailGfx!: Phaser.GameObjects.Graphics;
   private focusGfx!: Phaser.GameObjects.Rectangle;
 
-  private biomeId = '';
-  private health = MAX_HEALTH;
-  private flow = 0;
-  private perfectsThisRun = 0;
-  private bestAltitude = 0;
-  private currentLedge: LedgeDef | null = null;
+  private progress!: RunProgress;
+  private flight!: Flight;
+  private clocks!: Clocks;
+  private trail!: Trail;
+  private campUi!: CampUi;
 
-  private accumulator = 0;
-  private realTime = 0;
+  /** True while physics is paused (aiming, or the world waiting on death). */
   private frozen = false;
-  private aiming = false;
-  private pointerDown = false;
-  private aimStartX = 0;
-  private aimStartY = 0;
-  private pullX = 0;
-  private pullY = 0;
-  private pointerX = 0;
-  private pointerY = 0;
-
-  private lastTapAt = -999999;
-  private landedAt = -999999;
-  /** Ledge launched from + whether that launch pointed down, so a deliberate
-      descent can pass through its own ledge instead of re-landing on it. */
-  private launchLedgeId: number | null = null;
-  private launchDown = false;
-  private perfectAwarded = false;
-  /** Whether the current landing took damage; blocks late-tap perfects so
-      both perfect paths agree that a perfect means a clean landing. */
-  private landedDamaged = false;
-
-  /** Wind for the upcoming jump; re-rolled at aim start and held after. */
-  private windHold = 0;
-  private aimStartedAt = 0;
-
-  private fallApexY = 0;
-  private trailPoints: Array<{ x: number; y: number }> = [];
-  private trailTimer = 0;
-  private simTime = 0;
-  private slideVx = 0;
-
   private overlayOpen = false;
   private overlay?: Phaser.GameObjects.Container;
-  private campTriggerAt = -1;
-  private campLedge: LedgeDef | null = null;
 
   private gameOver = false;
   private firstLaunch = false;
@@ -110,54 +149,28 @@ export default class ClimbScene extends Phaser.Scene {
   }
 
   /**
-   * Resets every piece of per-run state. Called wholesale from init() so a
-   * scene restart can never leak fields from the previous run; new run-state
-   * fields belong here (and in the declaration block above).
+   * Resets every piece of per-run state. The grouped state objects are
+   * recreated wholesale here, so a scene restart can never leak fields from
+   * the previous run; new run state belongs inside one of the groups (or in
+   * the flat fields reset below).
    */
   private resetRun(): void {
     this.seed = 0;
     this.startCampIndex = 0;
     this.fromCamp = false;
-    this.biomeId = '';
-    this.health = MAX_HEALTH;
-    this.flow = 0;
-    this.perfectsThisRun = 0;
-    this.bestAltitude = 0;
-    this.currentLedge = null;
-    this.accumulator = 0;
-    this.realTime = 0;
+    this.progress = freshProgress();
+    this.flight = freshFlight();
+    this.clocks = freshClocks();
+    this.trail = freshTrail();
+    this.campUi = freshCampUi();
     this.frozen = false;
-    this.aiming = false;
-    this.pointerDown = false;
-    this.aimStartX = 0;
-    this.aimStartY = 0;
-    this.pullX = 0;
-    this.pullY = 0;
-    this.pointerX = 0;
-    this.pointerY = 0;
-    this.windHold = 0;
-    this.aimStartedAt = 0;
-    this.lastTapAt = -999999;
-    this.landedAt = -999999;
-    this.launchLedgeId = null;
-    this.launchDown = false;
-    this.perfectAwarded = false;
-    this.landedDamaged = false;
-    this.fallApexY = 0;
-    this.trailPoints = [];
-    this.trailTimer = 0;
-    this.simTime = 0;
-    this.slideVx = 0;
     this.overlayOpen = false;
     this.overlay = undefined;
-    this.campTriggerAt = -1;
-    this.campLedge = null;
     this.gameOver = false;
     this.firstLaunch = false;
     this.audioReady = false;
     this.lastBestSave = 0;
     this.camY = 0;
-    this.ledgeViews = new Map();
   }
 
   init(data: ClimbData): void {
@@ -179,28 +192,29 @@ export default class ClimbScene extends Phaser.Scene {
       SaveData.write(this.save);
 
       // Dev shortcut: /?debug=1&camp=3 drops you at a camp for testing.
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('debug')) {
-        const campParam = Number(params.get('camp'));
-        if (Number.isFinite(campParam) && campParam >= 1 && campParam < BIOMES.length) {
-          this.startCampIndex = Math.floor(campParam);
+      if (hasDebugParam()) {
+        const campParam = debugCampIndex();
+        if (campParam >= 1 && campParam < BIOMES.length) {
+          this.startCampIndex = campParam;
           this.fromCamp = true;
         }
       }
     }
 
-    this.health = MAX_HEALTH;
-    this.bestAltitude = this.save.bestAltitude;
+    this.progress.health = MAX_HEALTH;
+    this.progress.bestAltitude = this.save.bestAltitude;
   }
 
   create(): void {
     const start = this.resolveStartLedge();
     this.gen.ensureAhead(start.topY);
 
-    this.backdrop = new Backdrop(this, biomeAtAltitude(-start.topY / PPM));
+    const startBiome = biomeAtAltitude(-start.topY / PPM);
+    this.progress.biomeId = startBiome.id;
+
+    this.backdrop = new Backdrop(this, startBiome);
 
     this.trailGfx = this.add.graphics().setDepth(8);
-    this.aimGfx = this.add.graphics().setDepth(20);
     this.focusGfx = this.add
       .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x0a1a2a, 0)
       .setOrigin(0)
@@ -209,24 +223,35 @@ export default class ClimbScene extends Phaser.Scene {
 
     this.goat = createGoat(this, start.x, start.topY);
     this.goat.grounded = true;
-    this.currentLedge = start;
-    this.fallApexY = start.topY;
+    this.flight.currentLedge = start;
+    this.flight.fallApexY = start.topY;
+
+    this.aim = new AimController(this, {
+      goat: this.goat,
+      backdrop: this.backdrop,
+      focus: this.focusGfx,
+      altitude: () => this.altitude(),
+      setFrozen: (frozen) => {
+        this.frozen = frozen;
+        this.clocks.accumulator = 0;
+      },
+      onLaunch: (launch) => this.handleLaunch(launch),
+    });
+
+    this.ledgeViews = new LedgeViews(this, this.gen);
 
     this.hud = new Hud(this, this.save.sound);
-    const startBiome = biomeAtAltitude(-start.topY / PPM);
     this.hud.setBiome(startBiome);
-    this.hud.setHealth(this.health);
-    this.rerollWind();
+    this.hud.setHealth(this.progress.health);
+    this.aim.rerollWind();
     this.hud.onToggleSound = () => toggleSound(this.save);
-
-    this.biomeId = biomeAtAltitude(-start.topY / PPM).id;
 
     this.camY = start.topY - GAME_HEIGHT * CAMERA_ANCHOR;
     this.cameras.main.scrollX = 0;
     this.cameras.main.scrollY = this.camY;
     this.cameras.main.fadeIn(220, 11, 17, 24);
 
-    this.syncVisibleLedges();
+    this.ledgeViews.sync(this.camY);
 
     this.input.on('pointerdown', this.onPointerDown, this);
     this.input.on('pointermove', this.onPointerMove, this);
@@ -244,7 +269,7 @@ export default class ClimbScene extends Phaser.Scene {
       };
       this.save.bestAltitude = Math.max(this.save.bestAltitude, alt);
       SaveData.write(this.save);
-      this.bestAltitude = Math.max(this.bestAltitude, alt);
+      this.progress.bestAltitude = Math.max(this.progress.bestAltitude, alt);
       this.time.delayedCall(450, () =>
         this.hud.showBanner('RESUMED', `Camp · ${alt} m`)
       );
@@ -256,7 +281,7 @@ export default class ClimbScene extends Phaser.Scene {
       }
     });
 
-    if (new URLSearchParams(window.location.search).has('debug')) {
+    if (hasDebugParam()) {
       this.installDebugHook();
     }
   }
@@ -272,21 +297,10 @@ export default class ClimbScene extends Phaser.Scene {
       scene.goat.grounded = true;
       scene.goat.vx = 0;
       scene.goat.vy = 0;
-      scene.currentLedge = ledge;
-      scene.fallApexY = ledge.topY;
+      scene.flight.currentLedge = ledge;
+      scene.flight.fallApexY = ledge.topY;
       scene.camY = ledge.topY - GAME_HEIGHT * CAMERA_ANCHOR;
       scene.cameras.main.scrollY = scene.camY;
-    };
-
-    /** Highest (smallest topY) unbroken ledge passing an optional filter. */
-    const highestLedge = (filter?: (l: LedgeDef) => boolean): LedgeDef | null => {
-      let best: LedgeDef | null = null;
-      for (const l of scene.gen.ledges) {
-        if (l.broken) continue;
-        if (filter && !filter(l)) continue;
-        if (!best || l.topY < best.topY) best = l;
-      }
-      return best;
     };
 
     (window as unknown as Record<string, unknown>).__goat = {
@@ -297,25 +311,25 @@ export default class ClimbScene extends Phaser.Scene {
         vy: scene.goat.vy,
         grounded: scene.goat.grounded,
         altitude: scene.altitude(),
-        health: scene.health,
-        flow: scene.flow,
-        aiming: scene.aiming,
+        health: scene.progress.health,
+        flow: scene.progress.flow,
+        aiming: scene.aim.isAiming,
         frozen: scene.frozen,
         gameOver: scene.gameOver,
         overlayOpen: scene.overlayOpen,
-        biome: scene.biomeId,
+        biome: scene.progress.biomeId,
         ledges: scene.gen.ledges.length,
-        viewCount: scene.ledgeViews.size,
+        viewCount: scene.ledgeViews.count,
         fps: Math.round(scene.game.loop.actualFps),
         camY: scene.cameras.main.scrollY,
-        pointerDown: scene.pointerDown,
+        pointerDown: scene.aim.isPointerDown,
         checkpoint: scene.save.checkpoint,
       }),
       openCamp: (index: number) => {
         const camp = scene.gen.findCamp(index);
         if (!camp) return false;
         placeOn(camp);
-        scene.syncVisibleLedges();
+        scene.ledgeViews.sync(scene.cameras.main.scrollY);
         scene.registerCamp(camp);
         scene.showCampToast(camp);
         return true;
@@ -323,7 +337,7 @@ export default class ClimbScene extends Phaser.Scene {
       teleport: (altM: number) => {
         scene.gen.ensureAhead(-altM * PPM);
         const cutoff = -(altM + 0.5) * PPM;
-        const best = highestLedge((l) => l.topY >= cutoff);
+        const best = highestLedge(scene.gen, (l) => l.topY >= cutoff);
         if (!best) return false;
         placeOn(best);
         return true;
@@ -333,15 +347,15 @@ export default class ClimbScene extends Phaser.Scene {
         scene.goat.grounded = false;
         scene.goat.vx = 0;
         scene.goat.vy = 120;
-        scene.currentLedge = null;
-        scene.fallApexY = scene.goat.y;
+        scene.flight.currentLedge = null;
+        scene.flight.fallApexY = scene.goat.y;
       },
       hurt: (amount: number) => {
-        scene.health = Math.max(0, scene.health - amount);
-        scene.hud.setHealth(scene.health);
+        scene.progress.health = Math.max(0, scene.progress.health - amount);
+        scene.hud.setHealth(scene.progress.health);
       },
       toType: (type: string) => {
-        const best = highestLedge((l) => l.type === type);
+        const best = highestLedge(scene.gen, (l) => l.type === type);
         if (!best) return false;
         placeOn(best);
         if (type === 'crumbly') best.crumbleT = 0.65;
@@ -353,68 +367,68 @@ export default class ClimbScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     const dt = Math.min(0.05, delta / 1000);
-    this.realTime += dt;
+    this.clocks.realTime += dt;
 
     const alt = this.altitude();
-    if (alt > this.bestAltitude) this.bestAltitude = alt;
+    if (alt > this.progress.bestAltitude) this.progress.bestAltitude = alt;
     this.trackBest(alt);
 
     const biome = biomeAtAltitude(alt);
-    if (biome.id !== this.biomeId) {
-      this.biomeId = biome.id;
+    if (biome.id !== this.progress.biomeId) {
+      this.progress.biomeId = biome.id;
       this.backdrop.setBiome(biome);
       this.hud.setBiome(biome);
       if (!this.overlayOpen) this.hud.showBanner(biome.name, biome.subtitle);
       sfx.setAmbient(biome.ambient);
     }
 
-    this.hud.setAltitude(alt, this.bestAltitude);
-    this.hud.setHealth(this.health);
-    this.hud.setFlow(this.flow);
-    this.hud.setWind(this.windHold);
+    this.hud.setAltitude(alt, this.progress.bestAltitude);
+    this.hud.setHealth(this.progress.health);
+    this.hud.setFlow(this.progress.flow);
+    this.hud.setWind(this.aim.windX);
     this.updateCampText(alt);
 
     if (!this.frozen && !this.overlayOpen && !this.gameOver) {
-      this.accumulator += dt;
+      this.clocks.accumulator += dt;
       let guard = 0;
-      while (this.accumulator >= FIXED_DT && guard < 8) {
+      while (this.clocks.accumulator >= FIXED_DT && guard < 8) {
         this.step(FIXED_DT);
-        this.accumulator -= FIXED_DT;
+        this.clocks.accumulator -= FIXED_DT;
         guard += 1;
       }
     }
 
     if (!this.gameOver) {
-      this.goat.update(dt, this.aiming);
+      this.goat.update(dt, this.aim.isAiming);
     }
 
     let targetCam = this.goat.y - GAME_HEIGHT * CAMERA_ANCHOR;
-    if (this.aiming) targetCam -= Math.max(0, this.pullY) * 0.26;
+    if (this.aim.isAiming) targetCam -= Math.max(0, this.aim.pullDown) * 0.26;
     this.camY = Phaser.Math.Linear(this.camY, targetCam, 1 - Math.pow(0.0012, dt));
     this.cameras.main.scrollY = this.camY;
 
     this.backdrop.update(dt, this.cameras.main.scrollY);
 
-    if (this.aiming) this.drawAim();
-    else this.aimGfx.clear();
+    if (this.aim.isAiming) this.aim.draw();
+    else this.aim.clearGfx();
 
     this.drawTrail();
 
     this.gen.ensureAhead(this.goat.y);
-    this.syncVisibleLedges();
+    this.ledgeViews.sync(this.cameras.main.scrollY);
 
-    this.animateCrumblyViews();
+    this.ledgeViews.animateCrumbling(this.clocks.simTime, this.frozen);
 
     if (
-      this.campTriggerAt > 0 &&
-      this.realTime >= this.campTriggerAt &&
-      !this.aiming &&
+      this.campUi.triggerAt !== null &&
+      this.clocks.realTime >= this.campUi.triggerAt &&
+      !this.aim.isAiming &&
       !this.overlayOpen &&
       !this.gameOver
     ) {
-      this.campTriggerAt = -1;
-      if (this.currentLedge === this.campLedge && this.campLedge) {
-        this.showCampToast(this.campLedge);
+      this.campUi.triggerAt = null;
+      if (this.flight.currentLedge === this.campUi.ledge && this.campUi.ledge) {
+        this.showCampToast(this.campUi.ledge);
       }
     }
   }
@@ -435,8 +449,8 @@ export default class ClimbScene extends Phaser.Scene {
 
   private trackBest(alt: number): void {
     if (alt <= this.save.bestAltitude) return;
-    if (this.realTime - this.lastBestSave < 1.8) return;
-    this.lastBestSave = this.realTime;
+    if (this.clocks.realTime - this.lastBestSave < 1.8) return;
+    this.lastBestSave = this.clocks.realTime;
     this.save.bestAltitude = Math.floor(alt);
     SaveData.write(this.save);
   }
@@ -455,60 +469,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.setCamp(`NEXT CAMP · ${d} m`);
   }
 
-  /**
-   * Ledge geometry lives in the generator, but painted views only exist near
-   * the camera. At the Crown that keeps ~20 live containers instead of ~300.
-   */
-  private syncVisibleLedges(): void {
-    const top = this.cameras.main.scrollY - 700;
-    const bottom = this.cameras.main.scrollY + GAME_HEIGHT + 700;
-
-    for (const def of this.gen.ledges) {
-      const inRange = def.topY >= top && def.topY <= bottom;
-      const view = this.ledgeViews.get(def.id);
-
-      if (!inRange) {
-        if (view) {
-          this.tweens.killTweensOf(view);
-          view.destroy();
-          this.ledgeViews.delete(def.id);
-        }
-        continue;
-      }
-
-      if (def.broken) continue;
-      if (!view) {
-        this.ledgeViews.set(def.id, createLedgeView(this, def));
-      }
-    }
-  }
-
-  /** Pick a fresh wind from the current biome's range for the next jump.
-      The value stays put between jumps so the aim preview and the flight
-      always agree on a single number. */
-  private rerollWind(): void {
-    const biome = biomeAtAltitude(this.altitude());
-    if (!biome.wind) {
-      this.windHold = 0;
-      return;
-    }
-    const strength = biome.wind * (0.4 + Math.random() * 0.6);
-    this.windHold = Math.random() < 0.5 ? -strength : strength;
-  }
-
-  private animateCrumblyViews(): void {
-    for (const l of this.gen.ledges) {
-      if (l.type !== 'crumbly' || l.broken) continue;
-      const view = this.ledgeViews.get(l.id);
-      if (!view || !view.active) continue;
-      if (!this.frozen && l.crumbleT !== undefined && l.crumbleT < 0.55) {
-        view.x = l.x + Math.sin(this.simTime * 58) * 3.5;
-      } else {
-        view.x = l.x;
-      }
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // Input
   // ---------------------------------------------------------------------------
@@ -520,171 +480,62 @@ export default class ClimbScene extends Phaser.Scene {
     if (this.overlayOpen || this.gameOver) return;
     if (currentlyOver && currentlyOver.length > 0) return;
 
+    this.initAudio();
+
+    if (this.goat.grounded && this.canAwardLatePerfect()) {
+      this.awardPerfect();
+    }
+    this.aim.press(pointer.x, pointer.y);
+  }
+
+  private onPointerMove(pointer: Phaser.Input.Pointer): void {
+    this.aim.move(pointer.x, pointer.y);
+  }
+
+  private onPointerUp(): void {
+    this.aim.release();
+  }
+
+  private onVisibility = (): void => {
+    if (!document.hidden) return;
+    this.aim.cancel();
+  };
+
+  /** The first pointer event boots the audio graph (browsers need a gesture). */
+  private initAudio(): void {
     sfx.unlock();
     if (!this.audioReady) {
       this.audioReady = true;
       sfx.setEnabled(this.save.sound);
       sfx.setAmbient(biomeAtAltitude(this.altitude()).ambient);
     }
-
-    this.pointerX = pointer.x;
-    this.pointerY = pointer.y;
-    this.pointerDown = true;
-    const now = performance.now();
-    this.lastTapAt = now;
-
-    if (this.goat.grounded) {
-      if (
-        !this.perfectAwarded &&
-        !this.landedDamaged &&
-        now - this.landedAt <= PERFECT_WINDOW_MS &&
-        this.health > 0
-      ) {
-        this.awardPerfect();
-      }
-      this.beginAim(pointer.x, pointer.y);
-    }
   }
 
-  private onPointerMove(pointer: Phaser.Input.Pointer): void {
-    this.pointerX = pointer.x;
-    this.pointerY = pointer.y;
-    if (!this.aiming) return;
-
-    let dx = pointer.x - this.aimStartX;
-    let dy = pointer.y - this.aimStartY;
-    const len = Math.hypot(dx, dy);
-    if (len > MAX_PULL) {
-      dx = (dx / len) * MAX_PULL;
-      dy = (dy / len) * MAX_PULL;
-    }
-    this.pullX = dx;
-    this.pullY = dy;
-    this.goat.setAimPower(Math.min(1, Math.hypot(dx, dy) / MAX_PULL));
-    this.goat.setAimPull(dx, dy);
+  /** A tap just after touchdown still counts, as long as the landing was clean. */
+  private canAwardLatePerfect(): boolean {
+    return (
+      !this.flight.perfectAwarded &&
+      !this.flight.landedDamaged &&
+      this.flight.landedAt !== null &&
+      performance.now() - this.flight.landedAt <= PERFECT_WINDOW_MS &&
+      this.progress.health > 0
+    );
   }
-
-  private onPointerUp(): void {
-    this.pointerDown = false;
-    if (!this.aiming) return;
-    // A tap too brief to be a deliberate pull never launches.
-    if (performance.now() - this.aimStartedAt < MIN_AIM_HOLD_MS) {
-      this.cancelAim();
-      return;
-    }
-    const len = Math.hypot(this.pullX, this.pullY);
-    if (len >= MIN_PULL) this.launch();
-    else this.cancelAim();
-  }
-
-  private beginAim(x: number, y: number): void {
-    if (this.overlayOpen || this.gameOver || !this.goat.grounded) return;
-    this.aiming = true;
-    this.rerollWind();
-    this.aimStartedAt = performance.now();
-    this.frozen = true;
-    this.accumulator = 0;
-    this.aimStartX = x;
-    this.aimStartY = y;
-    this.pullX = 0;
-    this.pullY = 0;
-    this.goat.setAimPower(0);
-    this.goat.setAimPull(0, 0);
-    this.backdrop.setPaused(true);
-    this.tweens.add({ targets: this.focusGfx, alpha: 0.12, duration: 180 });
-  }
-
-  private cancelAim(): void {
-    if (!this.aiming) {
-      this.pointerDown = false;
-      return;
-    }
-    this.endAim();
-  }
-
-  /** Shared aim teardown: clears pull state, unfreezes the world, fades the focus veil. */
-  private endAim(): void {
-    this.aiming = false;
-    this.frozen = false;
-    this.pointerDown = false;
-    this.pullX = 0;
-    this.pullY = 0;
-    this.accumulator = 0;
-    this.goat.setAimPower(0);
-    this.goat.setAimPull(0, 0);
-    this.backdrop.setPaused(false);
-    this.aimGfx.clear();
-    this.tweens.add({ targets: this.focusGfx, alpha: 0, duration: 150 });
-  }
-
-  private launch(): void {
-    const len = Math.hypot(this.pullX, this.pullY);
-    if (len < MIN_PULL) {
-      this.cancelAim();
-      return;
-    }
-
-    const power = Math.min(1, len / MAX_PULL);
-    const speed = power * MAX_LAUNCH_SPEED;
-    const dirX = -this.pullX / len;
-    const dirY = -this.pullY / len;
-
-    this.goat.vx = dirX * speed;
-    this.goat.vy = dirY * speed;
-    this.goat.grounded = false;
-    this.goat.launchPulse();
-    this.fallApexY = this.goat.y;
-    // Remember the source ledge; a downward launch lets the goat drop past it.
-    this.launchLedgeId = this.currentLedge?.id ?? null;
-    this.launchDown = dirY > 0.25;
-    this.currentLedge = null;
-    this.trailPoints = [];
-    this.trailTimer = 0;
-    this.slideVx = 0;
-
-    this.endAim();
-
-    this.campTriggerAt = -1;
-    this.campLedge = null;
-    this.lastTapAt = -999999;
-    this.perfectAwarded = false;
-
-    this.cameras.main.shake(130, 0.002 + power * 0.004);
-    sfx.launch(power);
-    this.dust(this.goat.x, this.goat.y, 0xfff3d0, 20, 160, 8);
-
-    if (!this.firstLaunch) {
-      this.firstLaunch = true;
-      this.hud.hideHint();
-      this.time.delayedCall(1500, () => {
-        if (!this.gameOver && !this.overlayOpen) {
-          this.hud.showHint('TAP just before touchdown for a PERFECT landing');
-        }
-      });
-    }
-  }
-
-  private onVisibility = (): void => {
-    if (!document.hidden) return;
-    this.pointerDown = false;
-    if (this.aiming) this.cancelAim();
-  };
 
   // ---------------------------------------------------------------------------
   // Physics
   // ---------------------------------------------------------------------------
 
   private step(dt: number): void {
-    this.simTime += dt;
+    this.clocks.simTime += dt;
 
     let carryX = 0;
     for (const l of this.gen.ledges) {
       if (l.type !== 'moving' || l.broken || l.baseX === undefined) continue;
       const oldX = l.x;
-      l.x = l.baseX + Math.sin(this.simTime * 0.9 + (l.movePhase ?? 0)) * 44;
-      const view = this.ledgeViews.get(l.id);
-      if (view && view.active) view.x = l.x;
-      if (this.currentLedge?.id === l.id) carryX += l.x - oldX;
+      l.x = l.baseX + Math.sin(this.clocks.simTime * 0.9 + (l.movePhase ?? 0)) * 44;
+      this.ledgeViews.setX(l.id, l.x);
+      if (this.flight.currentLedge?.id === l.id) carryX += l.x - oldX;
     }
 
     // Crumble timers tick even while the goat is standing still.
@@ -700,10 +551,10 @@ export default class ClimbScene extends Phaser.Scene {
       }
 
       // Ice: keep some incoming sideways momentum and skid.
-      if (this.currentLedge && Math.abs(this.slideVx) > 4) {
-        this.goat.x += this.slideVx * dt;
-        this.slideVx *= Math.max(0, 1 - 2.2 * dt);
-        const l = this.currentLedge;
+      if (this.flight.currentLedge && Math.abs(this.flight.slideVx) > 4) {
+        this.goat.x += this.flight.slideVx * dt;
+        this.flight.slideVx *= Math.max(0, 1 - 2.2 * dt);
+        const l = this.flight.currentLedge;
         if (
           this.goat.x < l.x - l.width / 2 - 4 ||
           this.goat.x > l.x + l.width / 2 + 4
@@ -711,10 +562,10 @@ export default class ClimbScene extends Phaser.Scene {
           const edge = this.goat.x < l.x ? l.x - l.width / 2 - 24 : l.x + l.width / 2 + 24;
           this.goat.x = edge;
           this.goat.grounded = false;
-          this.currentLedge = null;
-          this.fallApexY = this.goat.y;
+          this.flight.currentLedge = null;
+          this.flight.fallApexY = this.goat.y;
           this.goat.vy = 0;
-          this.slideVx = 0;
+          this.flight.slideVx = 0;
         }
       }
 
@@ -722,7 +573,7 @@ export default class ClimbScene extends Phaser.Scene {
     }
 
     const prevY = this.goat.y;
-    const windX = this.windHold;
+    const windX = this.aim.windX;
     this.goat.vx += windX * dt;
     this.goat.vy += GRAVITY * dt;
     this.goat.x += this.goat.vx * dt;
@@ -736,20 +587,20 @@ export default class ClimbScene extends Phaser.Scene {
       this.goat.vx = -Math.abs(this.goat.vx) * 0.25;
     }
 
-    this.fallApexY = Math.min(this.fallApexY, this.goat.y);
+    this.flight.fallApexY = Math.min(this.flight.fallApexY, this.goat.y);
 
-    this.trailTimer += dt;
-    if (this.trailTimer >= 0.028) {
-      this.trailTimer = 0;
-      this.trailPoints.push({ x: this.goat.x, y: this.goat.y - 24 });
-      if (this.trailPoints.length > 18) this.trailPoints.shift();
+    this.trail.timer += dt;
+    if (this.trail.timer >= 0.028) {
+      this.trail.timer = 0;
+      this.trail.points.push({ x: this.goat.x, y: this.goat.y - 24 });
+      if (this.trail.points.length > 18) this.trail.points.shift();
     }
 
     if (this.goat.vy > 0) {
       for (const l of this.gen.ledges) {
         if (l.broken) continue;
         // A downward launch passes through the ledge it left.
-        if (this.launchDown && l.id === this.launchLedgeId) continue;
+        if (this.flight.launchDown && l.id === this.flight.launchLedgeId) continue;
         if (prevY <= l.topY && this.goat.y >= l.topY) {
           const grab = 18;
           if (
@@ -765,7 +616,7 @@ export default class ClimbScene extends Phaser.Scene {
   }
 
   private land(ledge: LedgeDef): void {
-    const fallPx = Math.max(0, this.goat.y - this.fallApexY);
+    const fallPx = Math.max(0, this.goat.y - this.flight.fallApexY);
     const fallM = fallPx / PPM;
     const damage = this.computeFallDamage(fallM);
     const impactVx = this.goat.vx;
@@ -780,44 +631,46 @@ export default class ClimbScene extends Phaser.Scene {
       ledge.x + ledge.width / 2 - 8
     );
 
-    this.currentLedge = ledge;
-    this.fallApexY = ledge.topY;
-    this.launchLedgeId = null;
-    this.launchDown = false;
-    this.trailPoints = [];
-    this.campTriggerAt = -1;
-    this.campLedge = null;
+    this.flight.currentLedge = ledge;
+    this.flight.fallApexY = ledge.topY;
+    this.flight.launchLedgeId = null;
+    this.flight.launchDown = false;
+    this.trail.points = [];
+    this.campUi.triggerAt = null;
+    this.campUi.ledge = null;
 
     const now = performance.now();
+    const tappedAt = this.aim.lastTapAt;
     let perfect = false;
     if (
       damage <= 0 &&
-      !this.perfectAwarded &&
-      now - this.lastTapAt <= PERFECT_WINDOW_MS
+      !this.flight.perfectAwarded &&
+      tappedAt !== null &&
+      now - tappedAt <= PERFECT_WINDOW_MS
     ) {
       perfect = true;
     }
 
-    this.landedAt = now;
-    this.perfectAwarded = perfect;
-    this.landedDamaged = damage > 0;
+    this.flight.landedAt = now;
+    this.flight.perfectAwarded = perfect;
+    this.flight.landedDamaged = damage > 0;
     this.goat.landPulse(perfect);
     if (perfect || ledge.type !== 'ice') {
-      this.slideVx = 0;
+      this.flight.slideVx = 0;
     } else {
-      this.slideVx = clamp(impactVx * ICE_SLIDE, -650, 650);
+      this.flight.slideVx = clamp(impactVx * ICE_SLIDE, -650, 650);
     }
     this.dust(this.goat.x, this.goat.y, 0xfff3d0, 200, 340, 9);
 
     if (damage > 0) {
-      this.health = Math.max(0, this.health - damage);
-      this.flow = 0;
+      this.progress.health = Math.max(0, this.progress.health - damage);
+      this.progress.flow = 0;
       this.hud.flashDamage(damage);
       this.cameras.main.shake(180, Math.min(0.014, damage / 8000));
       sfx.hurt();
     } else {
       sfx.land();
-      if (!perfect) this.flow = 0;
+      if (!perfect) this.progress.flow = 0;
     }
 
     if (perfect) this.awardPerfect();
@@ -829,15 +682,14 @@ export default class ClimbScene extends Phaser.Scene {
     // Camps refill health on every landing, not just the first visit.
     if (ledge.type === 'camp') {
       this.registerCamp(ledge);
-      this.campLedge = ledge;
-      this.campTriggerAt = this.realTime + 0.75;
+      this.campUi.ledge = ledge;
+      this.campUi.triggerAt = this.clocks.realTime + 0.75;
     }
 
-    if (this.pointerDown) {
-      this.beginAim(this.pointerX, this.pointerY);
-    }
+    // Still holding the pointer? Pick the aim straight back up.
+    this.aim.beginIfHeld();
 
-    if (this.health <= 0) this.die();
+    if (this.progress.health <= 0) this.die();
   }
 
   private computeFallDamage(fallM: number): number {
@@ -847,14 +699,14 @@ export default class ClimbScene extends Phaser.Scene {
   }
 
   private awardPerfect(): void {
-    this.perfectAwarded = true;
-    this.flow += 1;
-    this.perfectsThisRun += 1;
-    this.health = Math.min(MAX_HEALTH, this.health + PERFECT_HEAL);
+    this.flight.perfectAwarded = true;
+    this.progress.flow += 1;
+    this.progress.perfectsThisRun += 1;
+    this.progress.health = Math.min(MAX_HEALTH, this.progress.health + PERFECT_HEAL);
     this.goat.perfectFlash();
-    this.hud.showPerfect(this.goat.x, this.goat.y, this.flow);
-    this.hud.setFlow(this.flow);
-    this.hud.setHealth(this.health);
+    this.hud.showPerfect(this.goat.x, this.goat.y, this.progress.flow);
+    this.hud.setFlow(this.progress.flow);
+    this.hud.setHealth(this.progress.health);
     this.hud.hideHint();
     sfx.perfect();
     this.cameras.main.flash(120, 255, 238, 170, false);
@@ -863,37 +715,60 @@ export default class ClimbScene extends Phaser.Scene {
     SaveData.write(this.save);
   }
 
+  /** The aim controller turned a drag into a launch vector; apply it. */
+  private handleLaunch(launch: AimLaunch): void {
+    this.goat.vx = launch.vx;
+    this.goat.vy = launch.vy;
+    this.goat.grounded = false;
+    this.goat.launchPulse();
+    this.flight.fallApexY = this.goat.y;
+    this.flight.launchLedgeId = this.flight.currentLedge?.id ?? null;
+    this.flight.launchDown = launch.dirY > 0.25;
+    this.flight.currentLedge = null;
+    this.trail.points = [];
+    this.trail.timer = 0;
+    this.flight.slideVx = 0;
+
+    this.campUi.triggerAt = null;
+    this.campUi.ledge = null;
+    this.flight.perfectAwarded = false;
+
+    this.cameras.main.shake(130, 0.002 + launch.power * 0.004);
+    sfx.launch(launch.power);
+    this.dust(this.goat.x, this.goat.y, 0xfff3d0, 20, 160, 8);
+
+    if (!this.firstLaunch) {
+      this.firstLaunch = true;
+      this.hud.hideHint();
+      this.time.delayedCall(1500, () => {
+        if (!this.gameOver && !this.overlayOpen) {
+          this.hud.showHint('TAP just before touchdown for a PERFECT landing');
+        }
+      });
+    }
+  }
+
   private breakLedge(ledge: LedgeDef): void {
     if (ledge.broken) return;
     ledge.broken = true;
 
-    const view = this.ledgeViews.get(ledge.id);
-    if (view && view.active) {
-      this.tweens.add({
-        targets: view,
-        y: view.y + 760,
-        angle: 18,
-        alpha: 0,
-        duration: 850,
-        ease: 'Cubic.easeIn',
-      });
-    }
+    this.ledgeViews.animateBreak(ledge);
 
     this.dust(ledge.x, ledge.topY, 0x8a7a66, 20, 160, 14);
     sfx.crumble();
     this.cameras.main.shake(140, 0.005);
 
-    if (this.currentLedge?.id === ledge.id) {
-      this.currentLedge = null;
+    if (this.flight.currentLedge?.id === ledge.id) {
+      this.flight.currentLedge = null;
       this.goat.grounded = false;
       this.goat.vy = 10;
       this.goat.vx = 0;
-      this.fallApexY = this.goat.y;
+      this.flight.fallApexY = this.goat.y;
     }
   }
 
   private registerCamp(ledge: LedgeDef): void {
-    this.health = MAX_HEALTH;
+    this.progress.health = MAX_HEALTH;
     const alt = this.altitude();
     this.save.seed = this.seed;
     this.save.bestAltitude = Math.max(this.save.bestAltitude, Math.floor(alt));
@@ -902,24 +777,20 @@ export default class ClimbScene extends Phaser.Scene {
       altitude: Math.round(alt),
     };
     SaveData.write(this.save);
-    this.hud.setHealth(this.health);
+    this.hud.setHealth(this.progress.health);
   }
 
   private die(): void {
     if (this.gameOver) return;
     this.gameOver = true;
+    this.aim.cancel();
     this.frozen = true;
-    this.aiming = false;
-    this.pointerDown = false;
-    this.aimGfx.clear();
-    this.backdrop.setPaused(false);
-    this.tweens.add({ targets: this.focusGfx, alpha: 0, duration: 150 });
 
     const alt = this.altitude();
     this.save.bestAltitude = Math.max(this.save.bestAltitude, Math.floor(alt));
     SaveData.write(this.save);
 
-    this.flow = 0;
+    this.progress.flow = 0;
     this.hud.setFlow(0);
     this.hud.hideHint();
     this.hud.hideBanner();
@@ -955,7 +826,6 @@ export default class ClimbScene extends Phaser.Scene {
     );
     sfx.camp();
   }
-
 
   private showGameOver(): void {
     if (this.overlayOpen) return;
@@ -994,7 +864,7 @@ export default class ClimbScene extends Phaser.Scene {
       this,
       360,
       420,
-      `ALTITUDE ${alt} m · BEST ${Math.floor(this.bestAltitude)} m · PERFECT ${this.perfectsThisRun}`,
+      `ALTITUDE ${alt} m · BEST ${Math.floor(this.progress.bestAltitude)} m · PERFECT ${this.progress.perfectsThisRun}`,
       {
         size: 13,
         color: hex(0x9fb5c4),
@@ -1060,87 +930,12 @@ export default class ClimbScene extends Phaser.Scene {
   // Rendering helpers
   // ---------------------------------------------------------------------------
 
-  private drawAim(): void {
-    const g = this.aimGfx;
-    g.clear();
-
-    const len = Math.hypot(this.pullX, this.pullY);
-    const power = Math.min(1, len / MAX_PULL);
-    const gx = this.goat.x + this.pullX;
-    const gy = this.goat.y + this.pullY;
-
-    // Elastic band + ghost pull ring.
-    g.lineStyle(7, 0xf5e6c8, 0.45);
-    g.lineBetween(this.goat.x, this.goat.y - 24, gx, gy);
-    g.lineStyle(2, 0xffffff, 0.28);
-    g.lineBetween(this.goat.x, this.goat.y, gx, gy);
-    g.fillStyle(0xfff3d0, 0.16);
-    g.fillCircle(gx, gy, 16);
-    g.lineStyle(2.5, 0xfff3d0, 0.6);
-    g.strokeCircle(gx, gy, 16);
-
-    if (len > 4) {
-      const ux = -this.pullX / len;
-      const uy = -this.pullY / len;
-      const speed = power * MAX_LAUNCH_SPEED;
-      const vx = ux * speed;
-      const vy = uy * speed;
-
-      // Short trajectory preview — deliberately not the whole arc. Wind is
-      // held for the jump, so the dots show the true drift.
-      const steps = 26;
-      for (let i = 0; i < steps; i += 1) {
-        const t = i * 0.028;
-        const x = this.goat.x + vx * t + 0.5 * this.windHold * t * t;
-        const y = this.goat.y + vy * t + 0.5 * GRAVITY * t * t;
-        const a = 0.68 * (1 - i / (steps + 1));
-        g.fillStyle(0xfff3d0, a);
-        g.fillCircle(x, y, Math.max(1.8, 5.2 - i * 0.13));
-      }
-
-      // Direction arrow.
-      const ax = this.goat.x;
-      const ay = this.goat.y - 24;
-      const tx = ax + ux * (54 + power * 46);
-      const ty = ay + uy * (54 + power * 46);
-      g.lineStyle(4, 0xffe9a8, 0.85);
-      g.lineBetween(ax, ay, tx, ty);
-      const angle = Math.atan2(ty - ay, tx - ax);
-      g.fillStyle(0xffe9a8, 0.9);
-      g.fillTriangle(
-        tx,
-        ty,
-        tx - Math.cos(angle - 0.42) * 14,
-        ty - Math.sin(angle - 0.42) * 14,
-        tx - Math.cos(angle + 0.42) * 14,
-        ty - Math.sin(angle + 0.42) * 14
-      );
-    }
-
-    // Power ring around the goat.
-    g.lineStyle(3, 0xffe9a8, 0.28);
-    g.strokeCircle(this.goat.x, this.goat.y - 18, 36);
-    if (power > 0.01) {
-      g.lineStyle(4, 0xffe9a8, 0.85);
-      g.beginPath();
-      g.arc(
-        this.goat.x,
-        this.goat.y - 18,
-        36,
-        -Math.PI / 2,
-        -Math.PI / 2 + Math.PI * 2 * power,
-        false
-      );
-      g.strokePath();
-    }
-  }
-
   private drawTrail(): void {
     this.trailGfx.clear();
     if (this.goat.grounded) return;
-    const n = this.trailPoints.length;
+    const n = this.trail.points.length;
     for (let i = 0; i < n; i += 1) {
-      const p = this.trailPoints[i];
+      const p = this.trail.points[i];
       const a = (i / Math.max(1, n)) * 0.22;
       this.trailGfx.fillStyle(0xfff3d0, a);
       this.trailGfx.fillCircle(p.x, p.y, 2 + i * 0.12);
