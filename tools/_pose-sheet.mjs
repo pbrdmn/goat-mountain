@@ -5,7 +5,7 @@ const skin = man.skins.bramble;
 async function img(key){ return loadImage('public/' + man.images.find(i=>i.key===key).path); }
 const P = {};
 for (const k of [skin.body.key, skin.head.key, skin.leg.thigh.key, skin.leg.shin.key, skin.tail.key]) P[k] = await img(k);
-const boneAngle=(ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay;const l=Math.hypot(dx,dy)||1;return Math.atan2(-dx/l,dy/l);};
+const _boneAngle=(ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay;const l=Math.hypot(dx,dy)||1;return Math.atan2(-dx/l,dy/l);};
 
 // Pose params mirror Goat.ts update(): [thighRotBack, kneeBack, thighRotFront, kneeFront, bodyDY]
 const poses = {
@@ -48,10 +48,10 @@ names.forEach((name, i) => {
     ctx.drawImage(P[skin.leg.shin.key], -skin.leg.shin.w*0.5, -skin.leg.shin.h*0.1, skin.leg.shin.w, skin.leg.shin.h);
     ctx.restore();
   };
-  let bi=0, fi=0;
-  hips.forEach(h => { if (h.back) { drawLeg(h, tb, kb); bi++; } });
+  let _bi=0, _fi=0;
+  hips.forEach(h => { if (h.back) { drawLeg(h, tb, kb); _bi++; } });
   ctx.drawImage(P[skin.body.key], -skin.body.w/2, -skin.body.h/2, skin.body.w, skin.body.h);
-  hips.forEach(h => { if (!h.back) { drawLeg(h, tf, kf); fi++; } });
+  hips.forEach(h => { if (!h.back) { drawLeg(h, tf, kf); _fi++; } });
   ctx.save();
   ctx.translate(skin.head.socketX, skin.head.socketY + (name==='crouch'?1.3:0));
   ctx.rotate(name==='leap'?-0.08:0);

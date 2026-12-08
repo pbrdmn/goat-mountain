@@ -147,7 +147,7 @@ const ordered = rows.flatMap((r) => r.items.sort((a, b) => a.x0 - b.x0));
 
 const PAD = 4;
 fs.mkdirSync(OUT_DIR, { recursive: true });
-const outCanvas = createCanvas(1, 1);
+const _outCanvas = createCanvas(1, 1);
 ordered.forEach((cl, i) => {
   const x0 = Math.max(0, cl.x0 - PAD);
   const y0 = Math.max(0, cl.y0 - PAD);

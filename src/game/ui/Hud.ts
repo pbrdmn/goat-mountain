@@ -30,7 +30,6 @@ export class Hud {
   private windShaft: Phaser.GameObjects.Image;
   private windHead: Phaser.GameObjects.Image;
   private toastBox?: Phaser.GameObjects.Container;
-  private healthBg: Phaser.GameObjects.Image;
   private healthFill: Phaser.GameObjects.Image;
   private healthText: Phaser.GameObjects.Text;
   private hintBox: Phaser.GameObjects.Container;
@@ -91,7 +90,7 @@ export class Hud {
       originY: 0.5,
     });
 
-    this.healthBg = scene.add
+    scene.add
       .image(392, 59, 'ui-bar-bg')
       .setOrigin(0, 0.5)
       .setDisplaySize(276, 10)

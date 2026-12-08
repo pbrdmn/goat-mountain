@@ -136,7 +136,6 @@ export default class ClimbScene extends Phaser.Scene {
   /** True while physics is paused (aiming, or the world waiting on death). */
   private frozen = false;
   private overlayOpen = false;
-  private overlay?: Phaser.GameObjects.Container;
 
   private gameOver = false;
   private firstLaunch = false;
@@ -165,7 +164,6 @@ export default class ClimbScene extends Phaser.Scene {
     this.campUi = freshCampUi();
     this.frozen = false;
     this.overlayOpen = false;
-    this.overlay = undefined;
     this.gameOver = false;
     this.firstLaunch = false;
     this.audioReady = false;
@@ -288,80 +286,78 @@ export default class ClimbScene extends Phaser.Scene {
 
   /** Dev-only helpers used by the screenshot harness. */
   private installDebugHook(): void {
-    const scene = this;
-
     /** Stand the goat on a ledge and snap the camera to it. */
     const placeOn = (ledge: LedgeDef): void => {
-      scene.goat.x = ledge.x;
-      scene.goat.y = ledge.topY;
-      scene.goat.grounded = true;
-      scene.goat.vx = 0;
-      scene.goat.vy = 0;
-      scene.flight.currentLedge = ledge;
-      scene.flight.fallApexY = ledge.topY;
-      scene.camY = ledge.topY - GAME_HEIGHT * CAMERA_ANCHOR;
-      scene.cameras.main.scrollY = scene.camY;
+      this.goat.x = ledge.x;
+      this.goat.y = ledge.topY;
+      this.goat.grounded = true;
+      this.goat.vx = 0;
+      this.goat.vy = 0;
+      this.flight.currentLedge = ledge;
+      this.flight.fallApexY = ledge.topY;
+      this.camY = ledge.topY - GAME_HEIGHT * CAMERA_ANCHOR;
+      this.cameras.main.scrollY = this.camY;
     };
 
     (window as unknown as Record<string, unknown>).__goat = {
       state: () => ({
-        x: scene.goat.x,
-        y: scene.goat.y,
-        vx: scene.goat.vx,
-        vy: scene.goat.vy,
-        grounded: scene.goat.grounded,
-        altitude: scene.altitude(),
-        health: scene.progress.health,
-        flow: scene.progress.flow,
-        aiming: scene.aim.isAiming,
-        frozen: scene.frozen,
-        gameOver: scene.gameOver,
-        overlayOpen: scene.overlayOpen,
-        biome: scene.progress.biomeId,
-        ledges: scene.gen.ledges.length,
-        viewCount: scene.ledgeViews.count,
-        fps: Math.round(scene.game.loop.actualFps),
-        camY: scene.cameras.main.scrollY,
-        pointerDown: scene.aim.isPointerDown,
-        checkpoint: scene.save.checkpoint,
+        x: this.goat.x,
+        y: this.goat.y,
+        vx: this.goat.vx,
+        vy: this.goat.vy,
+        grounded: this.goat.grounded,
+        altitude: this.altitude(),
+        health: this.progress.health,
+        flow: this.progress.flow,
+        aiming: this.aim.isAiming,
+        frozen: this.frozen,
+        gameOver: this.gameOver,
+        overlayOpen: this.overlayOpen,
+        biome: this.progress.biomeId,
+        ledges: this.gen.ledges.length,
+        viewCount: this.ledgeViews.count,
+        fps: Math.round(this.game.loop.actualFps),
+        camY: this.cameras.main.scrollY,
+        pointerDown: this.aim.isPointerDown,
+        checkpoint: this.save.checkpoint,
       }),
       openCamp: (index: number) => {
-        const camp = scene.gen.findCamp(index);
+        const camp = this.gen.findCamp(index);
         if (!camp) return false;
         placeOn(camp);
-        scene.ledgeViews.sync(scene.cameras.main.scrollY);
-        scene.registerCamp(camp);
-        scene.showCampToast(camp);
+        this.ledgeViews.sync(this.cameras.main.scrollY);
+        this.registerCamp(camp);
+        this.showCampToast(camp);
         return true;
       },
       teleport: (altM: number) => {
-        scene.gen.ensureAhead(-altM * PPM);
+        this.gen.ensureAhead(-altM * PPM);
         const cutoff = -(altM + 0.5) * PPM;
-        const best = highestLedge(scene.gen, (l) => l.topY >= cutoff);
+        const best = highestLedge(this.gen, (l) => l.topY >= cutoff);
         if (!best) return false;
         placeOn(best);
         return true;
       },
       fall: () => {
-        scene.goat.y += 14;
-        scene.goat.grounded = false;
-        scene.goat.vx = 0;
-        scene.goat.vy = 120;
-        scene.flight.currentLedge = null;
-        scene.flight.fallApexY = scene.goat.y;
+        this.goat.y += 14;
+        this.goat.grounded = false;
+        this.goat.vx = 0;
+        this.goat.vy = 120;
+        this.flight.currentLedge = null;
+        this.flight.fallApexY = this.goat.y;
       },
       hurt: (amount: number) => {
-        scene.progress.health = Math.max(0, scene.progress.health - amount);
-        scene.hud.setHealth(scene.progress.health);
+        this.progress.health = Math.max(0, this.progress.health - amount);
+        this.hud.setHealth(this.progress.health);
       },
       toType: (type: string) => {
-        const best = highestLedge(scene.gen, (l) => l.type === type);
+        const best = highestLedge(this.gen, (l) => l.type === type);
         if (!best) return false;
         placeOn(best);
         if (type === 'crumbly') best.crumbleT = 0.65;
         return true;
       },
-      kill: () => scene.die(),
+      kill: () => this.die(),
     };
   }
 
@@ -907,7 +903,6 @@ export default class ClimbScene extends Phaser.Scene {
     );
 
     overlay.add([title, hairline, stats, ...buttons, ...(sub ? [sub] : [])]);
-    this.overlay = overlay;
   }
 
   private restart(data: ClimbData): void {

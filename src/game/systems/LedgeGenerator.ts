@@ -121,7 +121,7 @@ export class LedgeGenerator {
     }
 
     let topY = prev.topY - rise;
-    let candidate: LedgeDef = {
+    const candidate: LedgeDef = {
       id: this.nextId++,
       x,
       topY,

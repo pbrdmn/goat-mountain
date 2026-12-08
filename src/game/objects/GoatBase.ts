@@ -71,7 +71,8 @@ export abstract class GoatBase {
     this.stateTime = 0;
   }
 
-  landPulse(perfect: boolean): void {
+  /** Subclasses tune their landing squash from the perfect flag. */
+  landPulse(_perfect: boolean): void {
     this.grounded = true;
     this.aimPower = 0;
     this.state = 'land';
