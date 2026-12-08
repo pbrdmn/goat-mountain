@@ -9,7 +9,6 @@ export interface SaveState {
   bestAltitude: number;
   checkpoint: Checkpoint | null;
   totalPerfects: number;
-  runs: number;
   sound: boolean;
 }
 
@@ -20,7 +19,6 @@ function freshSave(): SaveState {
     bestAltitude: 0,
     checkpoint: null,
     totalPerfects: 0,
-    runs: 0,
     sound: true,
   };
 }
@@ -38,7 +36,6 @@ export const SaveData = {
         bestAltitude: parsed.bestAltitude ?? 0,
         checkpoint: parsed.checkpoint ?? null,
         totalPerfects: parsed.totalPerfects ?? 0,
-        runs: parsed.runs ?? 0,
         sound: parsed.sound !== false,
       };
     } catch {

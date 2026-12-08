@@ -1,4 +1,3 @@
-import Phaser from 'phaser';
 import raw from './manifest.json';
 
 export interface ImageEntry {
@@ -81,25 +80,3 @@ export function getSkin(id: string | undefined): GoatSkin {
   return (id && SKINS[id]) || DEFAULT_SKIN;
 }
 
-export function imageEntry(key: string): ImageEntry | undefined {
-  return MANIFEST.images.find((img) => img.key === key);
-}
-
-/** Design-pixel size for a manifest image. */
-export function designSize(key: string): { w: number; h: number } {
-  const entry = imageEntry(key);
-  return entry ? { w: entry.w, h: entry.h } : { w: 64, h: 64 };
-}
-
-/** Scale a 2x sprite down to its design size. */
-export function fitSprite(
-  sprite: Phaser.GameObjects.Image,
-  key: string,
-  width?: number,
-  height?: number
-): Phaser.GameObjects.Image {
-  const entry = imageEntry(key);
-  if (!entry) return sprite;
-  sprite.setDisplaySize(width ?? entry.w, height ?? entry.h);
-  return sprite;
-}

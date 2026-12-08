@@ -2,9 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import { MANIFEST } from '../assets';
 import { assetStatus, resetAssetStatus } from '../assets/status';
-
-const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
-const SERIF = 'Georgia, "Times New Roman", serif';
+import { FONT, SERIF } from '../util/style';
 
 /**
  * Loads the raster art manifest behind a small loading screen. Missing files

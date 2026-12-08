@@ -29,16 +29,13 @@ import type { LedgeDef } from '../types';
 import { makeButton } from '../ui/Button';
 import { Hud } from '../ui/Hud';
 import { sfx } from '../util/audio';
+import { clamp } from '../util/math';
+import { FONT, hex, SERIF } from '../util/style';
 
 interface ClimbData {
   mode?: 'new' | 'continue';
   seed?: number;
 }
-
-const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
-const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
-const SERIF = 'Georgia, "Times New Roman", serif';
-const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 
 export default class ClimbScene extends Phaser.Scene {
   private save!: SaveState;
@@ -83,6 +80,10 @@ export default class ClimbScene extends Phaser.Scene {
   private launchDown = false;
   private perfectAwarded = false;
 
+  /** Wind for the upcoming jump; re-rolled at aim start and held after. */
+  private windHold = 0;
+  private aimStartedAt = 0;
+
   private fallApexY = 0;
   private trailPoints: Array<{ x: number; y: number }> = [];
   private trailTimer = 0;
@@ -106,21 +107,34 @@ export default class ClimbScene extends Phaser.Scene {
     super('ClimbScene');
   }
 
-  init(data: ClimbData): void {
-    this.save = SaveData.load();
+  /**
+   * Resets every piece of per-run state. Called wholesale from init() so a
+   * scene restart can never leak fields from the previous run; new run-state
+   * fields belong here (and in the declaration block above).
+   */
+  private resetRun(): void {
+    this.seed = 0;
+    this.startCampIndex = 0;
+    this.fromCamp = false;
+    this.biomeId = '';
     this.health = MAX_HEALTH;
     this.flow = 0;
     this.perfectsThisRun = 0;
+    this.bestAltitude = 0;
     this.currentLedge = null;
     this.accumulator = 0;
     this.realTime = 0;
     this.frozen = false;
     this.aiming = false;
     this.pointerDown = false;
+    this.aimStartX = 0;
+    this.aimStartY = 0;
     this.pullX = 0;
     this.pullY = 0;
     this.pointerX = 0;
     this.pointerY = 0;
+    this.windHold = 0;
+    this.aimStartedAt = 0;
     this.lastTapAt = -999999;
     this.landedAt = -999999;
     this.launchLedgeId = null;
@@ -141,9 +155,11 @@ export default class ClimbScene extends Phaser.Scene {
     this.lastBestSave = 0;
     this.camY = 0;
     this.ledgeViews = new Map();
-    this.biomeId = '';
-    this.startCampIndex = 0;
-    this.fromCamp = false;
+  }
+
+  init(data: ClimbData): void {
+    this.resetRun();
+    this.save = SaveData.load();
 
     const cp = this.save.checkpoint;
     const canContinue =
@@ -197,7 +213,7 @@ export default class ClimbScene extends Phaser.Scene {
 
     this.hud = new Hud(this, this.save.sound);
     const startBiome = biomeAtAltitude(-start.topY / PPM);
-    this.hud.setBiome(startBiome.name, startBiome.id);
+    this.hud.setBiome(startBiome);
     this.hud.setMaxHealth(this.maxHealth);
     this.hud.setHealth(this.health);
     this.rerollWind();
@@ -256,6 +272,31 @@ export default class ClimbScene extends Phaser.Scene {
   /** Dev-only helpers used by the screenshot harness. */
   private installDebugHook(): void {
     const scene = this;
+
+    /** Stand the goat on a ledge and snap the camera to it. */
+    const placeOn = (ledge: LedgeDef): void => {
+      scene.goat.x = ledge.x;
+      scene.goat.y = ledge.topY;
+      scene.goat.grounded = true;
+      scene.goat.vx = 0;
+      scene.goat.vy = 0;
+      scene.currentLedge = ledge;
+      scene.fallApexY = ledge.topY;
+      scene.camY = ledge.topY - GAME_HEIGHT * CAMERA_ANCHOR;
+      scene.cameras.main.scrollY = scene.camY;
+    };
+
+    /** Highest (smallest topY) unbroken ledge passing an optional filter. */
+    const highestLedge = (filter?: (l: LedgeDef) => boolean): LedgeDef | null => {
+      let best: LedgeDef | null = null;
+      for (const l of scene.gen.ledges) {
+        if (l.broken) continue;
+        if (filter && !filter(l)) continue;
+        if (!best || l.topY < best.topY) best = l;
+      }
+      return best;
+    };
+
     (window as unknown as Record<string, unknown>).__goat = {
       state: () => ({
         x: scene.goat.x,
@@ -283,15 +324,7 @@ export default class ClimbScene extends Phaser.Scene {
       openCamp: (index: number) => {
         const camp = scene.gen.findCamp(index);
         if (!camp) return false;
-        scene.goat.x = camp.x;
-        scene.goat.y = camp.topY;
-        scene.goat.grounded = true;
-        scene.goat.vx = 0;
-        scene.goat.vy = 0;
-        scene.currentLedge = camp;
-        scene.fallApexY = camp.topY;
-        scene.camY = camp.topY - GAME_HEIGHT * CAMERA_ANCHOR;
-        scene.cameras.main.scrollY = scene.camY;
+        placeOn(camp);
         camp.campUsed = false;
         scene.syncVisibleLedges();
         scene.registerCamp(camp);
@@ -300,22 +333,10 @@ export default class ClimbScene extends Phaser.Scene {
       },
       teleport: (altM: number) => {
         scene.gen.ensureAhead(-altM * PPM);
-        let best: LedgeDef | null = null;
-        for (const l of scene.gen.ledges) {
-          if (l.broken) continue;
-          if (-l.topY / PPM > altM + 0.5) continue;
-          if (!best || l.topY < best.topY) best = l;
-        }
+        const cutoff = -(altM + 0.5) * PPM;
+        const best = highestLedge((l) => l.topY >= cutoff);
         if (!best) return false;
-        scene.goat.x = best.x;
-        scene.goat.y = best.topY;
-        scene.goat.grounded = true;
-        scene.goat.vx = 0;
-        scene.goat.vy = 0;
-        scene.currentLedge = best;
-        scene.fallApexY = best.topY;
-        scene.camY = best.topY - GAME_HEIGHT * CAMERA_ANCHOR;
-        scene.cameras.main.scrollY = scene.camY;
+        placeOn(best);
         return true;
       },
       fall: () => {
@@ -331,21 +352,9 @@ export default class ClimbScene extends Phaser.Scene {
         scene.hud.setHealth(scene.health);
       },
       toType: (type: string) => {
-        let best: LedgeDef | null = null;
-        for (const l of scene.gen.ledges) {
-          if (l.type !== type || l.broken) continue;
-          if (!best || l.topY < best.topY) best = l;
-        }
+        const best = highestLedge((l) => l.type === type);
         if (!best) return false;
-        scene.goat.x = best.x;
-        scene.goat.y = best.topY;
-        scene.goat.grounded = true;
-        scene.goat.vx = 0;
-        scene.goat.vy = 0;
-        scene.currentLedge = best;
-        scene.fallApexY = best.topY;
-        scene.camY = best.topY - GAME_HEIGHT * CAMERA_ANCHOR;
-        scene.cameras.main.scrollY = scene.camY;
+        placeOn(best);
         if (type === 'crumbly') best.crumbleT = 0.65;
         return true;
       },
@@ -365,8 +374,8 @@ export default class ClimbScene extends Phaser.Scene {
     if (biome.id !== this.biomeId) {
       this.biomeId = biome.id;
       this.backdrop.setBiome(biome);
-      this.hud.setBiome(biome.name, biome.id);
-      if (!this.overlayOpen) this.hud.showBanner(biome.name, this.biomeSubtitle(biome.id));
+      this.hud.setBiome(biome);
+      if (!this.overlayOpen) this.hud.showBanner(biome.name, biome.subtitle);
       sfx.setAmbient(biome.ambient);
     }
 
@@ -448,25 +457,6 @@ export default class ClimbScene extends Phaser.Scene {
     return Math.max(0, -this.goat.y / PPM);
   }
 
-  private biomeSubtitle(id: string): string {
-    switch (id) {
-      case 'meadow':
-        return 'the climb begins';
-      case 'pine':
-        return 'wind in the needles';
-      case 'rock':
-        return 'hold on tight';
-      case 'snow':
-        return 'the frostline';
-      case 'needles':
-        return 'the sky gets thin';
-      case 'crown':
-        return 'above the clouds';
-      default:
-        return '';
-    }
-  }
-
   private updateCampText(alt: number): void {
     const next = nextCampAltitude(alt);
     if (next === null) {
@@ -505,13 +495,9 @@ export default class ClimbScene extends Phaser.Scene {
     }
   }
 
-  /** Wind for the upcoming jump; re-rolled at aim start and held after. */
-  private windHold = 0;
-  private aimStartedAt = 0;
-
+  /** Wind stays put between jumps so the aim preview and the flight
+      always agree on a single value. */
   private currentWindX(): number {
-    // Wind stays put between jumps so the aim preview and the flight
-    // always agree on a single value.
     return this.windHold;
   }
 
@@ -628,6 +614,11 @@ export default class ClimbScene extends Phaser.Scene {
       this.pointerDown = false;
       return;
     }
+    this.endAim();
+  }
+
+  /** Shared aim teardown: clears pull state, unfreezes the world, fades the focus veil. */
+  private endAim(): void {
     this.aiming = false;
     this.frozen = false;
     this.pointerDown = false;
@@ -666,17 +657,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.trailTimer = 0;
     this.slideVx = 0;
 
-    this.aiming = false;
-    this.frozen = false;
-    this.pointerDown = false;
-    this.pullX = 0;
-    this.pullY = 0;
-    this.accumulator = 0;
-    this.goat.setAimPower(0);
-    this.goat.setAimPull(0, 0);
-    this.backdrop.setPaused(false);
-    this.aimGfx.clear();
-    this.tweens.add({ targets: this.focusGfx, alpha: 0, duration: 150 });
+    this.endAim();
 
     this.campTriggerAt = -1;
     this.campLedge = null;

@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import { MANIFEST } from '../assets';
-import type { Biome } from '../types';
+import type { Biome, BiomeId, WeatherKind } from '../types';
+import { lerpColor } from '../util/style';
 
 interface SkyPalette {
   skyTop: number;
@@ -9,19 +10,6 @@ interface SkyPalette {
   sun: number;
   far: number;
   near: number;
-}
-
-function lerpColor(a: number, b: number, t: number): number {
-  const ar = (a >> 16) & 0xff;
-  const ag = (a >> 8) & 0xff;
-  const ab = a & 0xff;
-  const br = (b >> 16) & 0xff;
-  const bg = (b >> 8) & 0xff;
-  const bb = b & 0xff;
-  const r = Math.round(ar + (br - ar) * t);
-  const g = Math.round(ag + (bg - ag) * t);
-  const bl = Math.round(ab + (bb - ab) * t);
-  return (r << 16) | (g << 8) | bl;
 }
 
 function paletteFor(b: Biome): SkyPalette {
@@ -34,49 +22,90 @@ function paletteFor(b: Biome): SkyPalette {
   };
 }
 
-function hillsTint(b: Biome): number {
-  switch (b.id) {
-    case 'meadow':
-    case 'pine':
-      return lerpColor(b.near, 0x9fd36a, 0.45);
-    case 'rock':
-      return lerpColor(b.near, 0x7a8f70, 0.30);
-    case 'snow':
-      return lerpColor(b.near, 0xe8f4ff, 0.38);
-    case 'needles':
-      return lerpColor(b.near, 0x3f5f6a, 0.22);
-    default:
-      return lerpColor(b.near, 0x6a4f9a, 0.24);
-  }
+/**
+ * Per-biome backdrop cosmetics, keyed by id so the compiler enforces that a
+ * new biome always picks a look. Mixes are blended over biome.near.
+ */
+interface BackdropStyle {
+  hillMix: [number, number];
+  treeMix: [number, number];
+  treeAlpha: number;
+  treelineY: number;
 }
 
-function treelineY(b: Biome): number {
-  return b.id === 'meadow' || b.id === 'pine' ? GAME_HEIGHT - 660 : GAME_HEIGHT - 420;
-}
+const BACKDROP_STYLE: Record<BiomeId, BackdropStyle> = {
+  meadow: { hillMix: [0x9fd36a, 0.45], treeMix: [0x123324, 0.42], treeAlpha: 0.95, treelineY: GAME_HEIGHT - 660 },
+  pine: { hillMix: [0x9fd36a, 0.45], treeMix: [0x123324, 0.42], treeAlpha: 0.85, treelineY: GAME_HEIGHT - 660 },
+  rock: { hillMix: [0x7a8f70, 0.3], treeMix: [0x0b1520, 0.28], treeAlpha: 0.36, treelineY: GAME_HEIGHT - 420 },
+  snow: { hillMix: [0xe8f4ff, 0.38], treeMix: [0x0b1520, 0.28], treeAlpha: 0.26, treelineY: GAME_HEIGHT - 420 },
+  needles: { hillMix: [0x3f5f6a, 0.22], treeMix: [0x0b1520, 0.28], treeAlpha: 0.12, treelineY: GAME_HEIGHT - 420 },
+  crown: { hillMix: [0x6a4f9a, 0.24], treeMix: [0x0b1520, 0.28], treeAlpha: 0, treelineY: GAME_HEIGHT - 420 },
+};
 
-function treeTint(b: Biome): number {
-  if (b.id === 'meadow' || b.id === 'pine') {
-    return lerpColor(b.near, 0x123324, 0.42);
-  }
-  return lerpColor(b.near, 0x0b1520, 0.28);
-}
+const hillsTint = (b: Biome): number =>
+  lerpColor(b.near, BACKDROP_STYLE[b.id].hillMix[0], BACKDROP_STYLE[b.id].hillMix[1]);
 
-function treeAlpha(b: Biome): number {
-  switch (b.id) {
-    case 'meadow':
-      return 0.95;
-    case 'pine':
-      return 0.85;
-    case 'rock':
-      return 0.36;
-    case 'snow':
-      return 0.26;
-    case 'needles':
-      return 0.12;
-    default:
-      return 0;
-  }
-}
+const treelineY = (b: Biome): number => BACKDROP_STYLE[b.id].treelineY;
+
+const treeTint = (b: Biome): number =>
+  lerpColor(b.near, BACKDROP_STYLE[b.id].treeMix[0], BACKDROP_STYLE[b.id].treeMix[1]);
+
+const treeAlpha = (b: Biome): number => BACKDROP_STYLE[b.id].treeAlpha;
+
+/** biome.weather -> the matching particle texture key in MANIFEST.env.weather. */
+const WEATHER_TEXTURE: Record<WeatherKind, string> = {
+  petals: 'petal',
+  wind: 'wind',
+  dust: 'dust',
+  snow: 'snow',
+  sparks: 'spark',
+};
+
+/** Per-weather emitter tweaks layered over the shared base config. */
+type EmitterConfig = Phaser.Types.GameObjects.Particles.ParticleEmitterConfig;
+
+const WEATHER_CONFIG: Record<WeatherKind, EmitterConfig> = {
+  petals: {
+    speedY: { min: 18, max: 52 },
+    speedX: { min: -22, max: 22 },
+    lifespan: 9500,
+    frequency: 190,
+    rotate: { min: 0, max: 360 },
+    scale: { start: 0.8, end: 0.16 },
+  },
+  wind: {
+    speedY: { min: 45, max: 95 },
+    speedX: { min: 40, max: 120 },
+    lifespan: 4200,
+    frequency: 110,
+    scale: { start: 0.9, end: 0.2 },
+    alpha: { start: 0.35, end: 0 },
+  },
+  dust: {
+    speedY: { min: 8, max: 34 },
+    speedX: { min: -12, max: 26 },
+    lifespan: 7000,
+    frequency: 180,
+    scale: { start: 0.65, end: 0.1 },
+    alpha: { start: 0.32, end: 0 },
+  },
+  snow: {
+    speedY: { min: 35, max: 100 },
+    speedX: { min: -18, max: 18 },
+    lifespan: 8500,
+    frequency: 70,
+    scale: { start: 0.9, end: 0.2 },
+    alpha: { start: 0.75, end: 0 },
+  },
+  sparks: {
+    speedY: { min: -18, max: 18 },
+    speedX: { min: -14, max: 14 },
+    lifespan: 6500,
+    frequency: 180,
+    scale: { start: 0.7, end: 0 },
+    alpha: { start: 0.7, end: 0 },
+  },
+};
 
 /**
  * Separable painted backdrop layers: sky, clouds, sun, two mountain ranges and
@@ -279,20 +308,7 @@ export class Backdrop {
   }
 
   private weatherTexture(): string {
-    switch (this.biome.weather) {
-      case 'petals':
-        return MANIFEST.env.weather.petal;
-      case 'wind':
-        return MANIFEST.env.weather.wind;
-      case 'dust':
-        return MANIFEST.env.weather.dust;
-      case 'snow':
-        return MANIFEST.env.weather.snow;
-      case 'sparks':
-        return MANIFEST.env.weather.spark;
-      default:
-        return MANIFEST.env.weather.dust;
-    }
+    return MANIFEST.env.weather[WEATHER_TEXTURE[this.biome.weather]];
   }
 
   private makeWeather(biome: Biome): void {
@@ -302,7 +318,7 @@ export class Backdrop {
     }
 
     const texture = this.weatherTexture();
-    const common: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig = {
+    const cfg: EmitterConfig = {
       x: { min: -30, max: GAME_WIDTH + 30 },
       y: -40,
       lifespan: 8000,
@@ -311,67 +327,8 @@ export class Backdrop {
       alpha: { start: 0.55, end: 0 },
       tint: biome.weatherColor,
       emitting: true,
+      ...WEATHER_CONFIG[biome.weather],
     };
-
-    let cfg: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig = common;
-
-    switch (biome.weather) {
-      case 'petals':
-        cfg = {
-          ...common,
-          speedY: { min: 18, max: 52 },
-          speedX: { min: -22, max: 22 },
-          lifespan: 9500,
-          frequency: 190,
-          rotate: { min: 0, max: 360 },
-          scale: { start: 0.8, end: 0.16 },
-        };
-        break;
-      case 'wind':
-        cfg = {
-          ...common,
-          speedY: { min: 45, max: 95 },
-          speedX: { min: 40, max: 120 },
-          lifespan: 4200,
-          frequency: 110,
-          scale: { start: 0.9, end: 0.2 },
-          alpha: { start: 0.35, end: 0 },
-        };
-        break;
-      case 'dust':
-        cfg = {
-          ...common,
-          speedY: { min: 8, max: 34 },
-          speedX: { min: -12, max: 26 },
-          lifespan: 7000,
-          frequency: 180,
-          scale: { start: 0.65, end: 0.1 },
-          alpha: { start: 0.32, end: 0 },
-        };
-        break;
-      case 'snow':
-        cfg = {
-          ...common,
-          speedY: { min: 35, max: 100 },
-          speedX: { min: -18, max: 18 },
-          lifespan: 8500,
-          frequency: 70,
-          scale: { start: 0.9, end: 0.2 },
-          alpha: { start: 0.75, end: 0 },
-        };
-        break;
-      case 'sparks':
-        cfg = {
-          ...common,
-          speedY: { min: -18, max: 18 },
-          speedX: { min: -14, max: 14 },
-          lifespan: 6500,
-          frequency: 180,
-          scale: { start: 0.7, end: 0 },
-          alpha: { start: 0.7, end: 0 },
-        };
-        break;
-    }
 
     const emitter = this.scene.add
       .particles(0, 0, texture, cfg)

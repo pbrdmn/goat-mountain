@@ -10,9 +10,8 @@ import {
 import { BIOMES, biomeAtAltitude } from '../data/biomes';
 import type { LedgeDef, LedgeType } from '../types';
 import { isReachable } from '../util/ballistics';
+import { clamp } from '../util/math';
 import { RNG } from '../util/rng';
-
-const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 
 /**
  * Generates a deterministic, always-reachable staircase of ledges.
@@ -56,16 +55,6 @@ export class LedgeGenerator {
   /** New runs begin on the connected ground at 0 m. */
   get startLedge(): LedgeDef {
     return this.ledges[0];
-  }
-
-  /** Next biome boundary that will become a camp, in metres. */
-  get nextCampAltitude(): number | null {
-    if (this.nextCampIndex > BIOMES.length - 1) return null;
-    return BIOMES[this.nextCampIndex - 1].endM;
-  }
-
-  get campsReached(): number {
-    return this.campsPlaced;
   }
 
   ensureAhead(goatY: number, lookAheadPx = 3000): void {

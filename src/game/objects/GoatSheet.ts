@@ -105,11 +105,6 @@ export class GoatSheet {
     this.facing = direction;
   }
 
-  setPosition(x: number, y: number): void {
-    this.x = x;
-    this.y = y;
-  }
-
   launchPulse(): void {
     this.sx = 0.9;
     this.sy = 1.16;

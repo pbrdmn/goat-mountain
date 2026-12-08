@@ -8,10 +8,7 @@ import { createGoat, type GoatLike } from '../objects/goatFactory';
 import { SaveData } from '../systems/SaveData';
 import { makeButton } from '../ui/Button';
 import { sfx } from '../util/audio';
-
-const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
-const SERIF = 'Georgia, "Times New Roman", serif';
-const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+import { FONT, hex, SERIF } from '../util/style';
 
 export default class BaseCampScene extends Phaser.Scene {
   private save = SaveData.load();

@@ -11,8 +11,6 @@ export interface Modifiers {
   perfectHeal: number;
   crumbleTime: number;
   iceSlide: number;
-  windResist: number;
-  windPreview: boolean;
 }
 
 /**
@@ -32,7 +30,5 @@ export function computeModifiers(): Modifiers {
     perfectHeal: PERFECT_HEAL,
     crumbleTime: 1,
     iceSlide: 0.65,
-    windResist: 0,
-    windPreview: false,
   };
 }

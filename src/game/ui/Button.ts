@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { FONT, hex } from '../util/style';
 
 export interface ButtonOptions {
   width?: number;
@@ -41,10 +42,10 @@ export function makeButton(
 
   const main = scene.add
     .text(0, opts.sub ? -11 : 0, label, {
-      fontFamily: '"Trebuchet MS", "Segoe UI", sans-serif',
+      fontFamily: FONT,
       fontSize: `${fontSize}px`,
       fontStyle: 'bold',
-      color: `#${textColor.toString(16).padStart(6, '0')}`,
+      color: hex(textColor),
       align: 'center',
       letterSpacing: 2,
     })
@@ -55,9 +56,9 @@ export function makeButton(
   if (opts.sub) {
     const sub = scene.add
       .text(0, 20, opts.sub, {
-        fontFamily: '"Trebuchet MS", "Segoe UI", sans-serif',
+        fontFamily: FONT,
         fontSize: '14px',
-        color: `#${textColor.toString(16).padStart(6, '0')}`,
+        color: hex(textColor),
         align: 'center',
         letterSpacing: 1,
       })

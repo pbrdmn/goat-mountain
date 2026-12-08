@@ -1,23 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, MAX_HEALTH } from '../constants';
-
-const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
-const SERIF = 'Georgia, "Times New Roman", serif';
-
-const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
-
-function lerpColor(a: number, b: number, t: number): number {
-  const ar = (a >> 16) & 0xff;
-  const ag = (a >> 8) & 0xff;
-  const ab = a & 0xff;
-  const br = (b >> 16) & 0xff;
-  const bg = (b >> 8) & 0xff;
-  const bb = b & 0xff;
-  const r = Math.round(ar + (br - ar) * t);
-  const g = Math.round(ag + (bg - ag) * t);
-  const bl = Math.round(ab + (bb - ab) * t);
-  return (r << 16) | (g << 8) | bl;
-}
+import type { Biome } from '../types';
+import { FONT, hex, lerpColor, SERIF } from '../util/style';
 
 interface TextOpts {
   serif?: boolean;
@@ -245,14 +229,13 @@ export class Hud {
     }
   }
 
-  setBiome(name: string, biomeId?: string): void {
-    const label = name.toUpperCase();
+  setBiome(biome: Biome): void {
+    const label = biome.name.toUpperCase();
     if (this.biomeText.text === label) return;
     this.biomeText.setText(label);
 
-    const suffix = biomeId ?? 'meadow';
-    const panelKey = `ui-hud-${suffix}`;
-    const hintKey = `ui-hint-${suffix}`;
+    const panelKey = `ui-hud-${biome.id}`;
+    const hintKey = `ui-hint-${biome.id}`;
     if (this.scene.textures.exists(panelKey)) {
       this.panel
         .setTexture(panelKey)
@@ -261,18 +244,9 @@ export class Hud {
     if (this.scene.textures.exists(hintKey)) {
       this.hintBg.setTexture(hintKey).setSlices(620, 48, 20, 18, 20, 18);
     }
-    const accents: Record<string, number> = {
-      meadow: 0xfff3a0,
-      pine: 0xd8e9b4,
-      rock: 0xd3dbe4,
-      snow: 0xffffff,
-      needles: 0xbfd0f0,
-      crown: 0xffd9f2,
-    };
-    const accent = accents[suffix] ?? 0xd8b66a;
-    for (const leaf of this.hintLeaves) leaf.setTint(accent);
-    this.windShaft?.setTint(accent);
-    this.windHead?.setTint(accent);
+    for (const leaf of this.hintLeaves) leaf.setTint(biome.accent);
+    this.windShaft.setTint(biome.accent);
+    this.windHead.setTint(biome.accent);
   }
 
   setCamp(text: string): void {

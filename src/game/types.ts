@@ -5,7 +5,6 @@ export type LedgeType =
   | 'crumbly'
   | 'ice'
   | 'moving'
-  | 'spring'
   | 'camp'
   | 'ground';
 
@@ -14,6 +13,8 @@ export type WeatherKind = 'petals' | 'wind' | 'dust' | 'snow' | 'sparks';
 export interface Biome {
   id: BiomeId;
   name: string;
+  /** Flavour line shown under the banner when the biome starts. */
+  subtitle: string;
   startM: number;
   endM: number;
   skyTop: number;
@@ -21,9 +22,6 @@ export interface Biome {
   sun: number;
   far: number;
   near: number;
-  ledgeTop: number;
-  ledgeBody: number;
-  ledgeShade: number;
   accent: number;
   weather: WeatherKind;
   weatherColor: number;

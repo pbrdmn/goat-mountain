@@ -1,8 +1,6 @@
 import Phaser from 'phaser';
 import { getSkin, type GoatSkin, type Hip } from '../assets';
-
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * Math.min(1, Math.max(0, t));
-const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
+import { clamp, lerp } from '../util/math';
 
 /** The painted rig is authored a little larger than the old vector puppet. */
 const RIG_SCALE = 1.18;
@@ -182,11 +180,6 @@ export class Goat {
 
   face(direction: -1 | 1): void {
     this.facing = direction;
-  }
-
-  setPosition(x: number, y: number): void {
-    this.x = x;
-    this.y = y;
   }
 
   launchPulse(vx = this.vx, vy = this.vy): void {

@@ -7,13 +7,8 @@ class SoundEngine {
   private master: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private ambientGain: GainNode | null = null;
-  private ambientFilter: BiquadFilterNode | null = null;
   private started = false;
   private _enabled = true;
-
-  get enabled(): boolean {
-    return this._enabled;
-  }
 
   unlock(): void {
     if (!this.ctx) {
@@ -194,7 +189,6 @@ class SoundEngine {
     lfo.start();
 
     this.ambientGain = gain;
-    this.ambientFilter = filter;
   }
 
   private makeNoise(): AudioBuffer {
