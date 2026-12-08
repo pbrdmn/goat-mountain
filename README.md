@@ -14,6 +14,8 @@ snow, and the thin air of The Crown.
 - **Hold & drag** anywhere to compress the goat. The world freezes while you aim.
 - **Release** to launch. Pull down to launch up; pull down-left to launch up-right.
 - **Tap as you land** for a PERFECT landing: no skid, a small heal, and Flow.
+  Chained perfects compound your launch power (×1.05 per consecutive perfect),
+  and the aim preview shows the boosted arc.
 - Missing a ledge hurts. Longer falls hurt a lot more. Health at zero ends the run.
 - **Wind** picks a fresh gust when you start each jump and holds it until the
   next, so the aim preview always shows the wind you will actually fight. Wind
@@ -27,7 +29,7 @@ snow, and the thin air of The Crown.
   reachability check, so every ledge is provably launchable and a checkpoint can
   regenerate the exact route above you without storing it.
 
-## What's in the game (v0.5.0)
+## What's in the game (v0.6.0)
 
 - One hero goat, Bramble, drawn as clipped reference-sheet poses (idle, crouch,
   deep crouch, jump, fall, land) with squash-and-stretch and facing flips. A

@@ -252,7 +252,7 @@ export default class BaseCampScene extends Phaser.Scene {
       this.scene.restart();
     });
 
-    makeText(this, 360, GAME_HEIGHT - 16, 'v0.5.0', {
+    makeText(this, 360, GAME_HEIGHT - 16, 'v0.6.0', {
       size: 10,
       color: hex(0x8fa6b5),
       letterSpacing: 1,
