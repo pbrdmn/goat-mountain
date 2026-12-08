@@ -3,7 +3,8 @@ import { assetStatus } from '../assets/status';
 import { GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import { BIOMES } from '../data/biomes';
 import { Backdrop } from '../objects/Backdrop';
-import { createGoat, type GoatLike } from '../objects/goatFactory';
+import type { GoatBase } from '../objects/GoatBase';
+import { createGoat } from '../objects/goatFactory';
 import { SaveData } from '../systems/SaveData';
 import { makeButton } from '../ui/Button';
 import { sfx } from '../util/audio';
@@ -12,7 +13,7 @@ import { FONT, hex, SERIF } from '../util/style';
 export default class BaseCampScene extends Phaser.Scene {
   private save = SaveData.load();
   private backdrop!: Backdrop;
-  private goat!: GoatLike;
+  private goat!: GoatBase;
 
   constructor() {
     super('BaseCampScene');

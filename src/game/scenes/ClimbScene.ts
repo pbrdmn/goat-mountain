@@ -20,7 +20,8 @@ import {
 } from '../constants';
 import { BIOMES, biomeAtAltitude, nextCampAltitude } from '../data/biomes';
 import { Backdrop } from '../objects/Backdrop';
-import { createGoat, type GoatLike } from '../objects/goatFactory';
+import type { GoatBase } from '../objects/GoatBase';
+import { createGoat } from '../objects/goatFactory';
 import { createLedgeView } from '../objects/ledgeView';
 import { LedgeGenerator } from '../systems/LedgeGenerator';
 import { SaveData, type SaveState } from '../systems/SaveData';
@@ -46,7 +47,7 @@ export default class ClimbScene extends Phaser.Scene {
   private ledgeViews = new Map<number, Phaser.GameObjects.Container>();
 
   private backdrop!: Backdrop;
-  private goat!: GoatLike;
+  private goat!: GoatBase;
   private hud!: Hud;
   private aimGfx!: Phaser.GameObjects.Graphics;
   private trailGfx!: Phaser.GameObjects.Graphics;

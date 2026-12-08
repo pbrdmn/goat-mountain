@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
 import { DEFAULT_SKIN, type GoatSkin, type Hip } from '../assets';
 import { clamp, lerp } from '../util/math';
+import { GoatBase, type GoatState } from './GoatBase';
 
 /** The painted rig is authored a little larger than the old vector puppet. */
 const RIG_SCALE = 1.18;
 
-type GoatState = 'idle' | 'crouch' | 'jump' | 'fall' | 'land';
 type JumpKind = 'steep' | 'diagonal' | 'flat';
 
 interface VariantStyle {
@@ -41,66 +41,42 @@ function legReach(skin: GoatSkin): number {
 }
 
 /**
- * The goat is a layered raster rig: body, four two-segment legs (hip ->
+ * The goat as a layered raster rig: body, four two-segment legs (hip ->
  * thigh -> knee -> shin), tail and an oversized storybook head. Squash/
  * stretch is anchored at the feet so the goat always feels planted.
+ *
+ * This is the fallback/debug look (?puppet); the sheet poses are the hero.
  */
-export class Goat {
-  readonly scene: Phaser.Scene;
-  readonly root: Phaser.GameObjects.Container;
-  readonly skin: GoatSkin;
-
-  x: number;
-  y: number;
-  vx = 0;
-  vy = 0;
-  grounded = true;
+export class Goat extends GoatBase {
+  private readonly skin: GoatSkin;
 
   private readonly squash: Phaser.GameObjects.Container;
   private readonly rig: Phaser.GameObjects.Container;
   private readonly bodyC: Phaser.GameObjects.Container;
   private readonly torsoC: Phaser.GameObjects.Container;
-  private readonly shadow: Phaser.GameObjects.Image;
   private readonly tail: Phaser.GameObjects.Image;
   private readonly headC: Phaser.GameObjects.Container;
   private readonly head: Phaser.GameObjects.Image;
   private readonly legs: LegRig[] = [];
 
-  private facing = 1;
-  private sx = 1;
-  private sy = 1;
-  private aimPower = 0;
-  private aimPullX = 0;
-  private aimPullY = 0;
   private tilt = 0;
-  private bobT = 0;
-
-  private state: GoatState = 'idle';
-  private stateTime = 0;
   private variant = 0;
   private commonBag: number[] = [];
   private jumpKind: JumpKind = 'diagonal';
   private readonly bodyBaseY: number;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
-    this.scene = scene;
-    this.x = x;
-    this.y = y;
-    this.skin = DEFAULT_SKIN;
+    super(scene, x, y);
 
-    const skin = this.skin;
+    const skin = DEFAULT_SKIN;
+    this.skin = skin;
     const hips = skin.leg.hips;
     const reach = legReach(skin);
     const maxFoot = Math.max(...hips.map((h) => h.y + reach * h.scale));
     this.bodyBaseY = -maxFoot;
 
-    this.shadow = scene.add
-      .image(x, y + 1, skin.shadow.key)
-      .setDepth(9)
-      .setDisplaySize(skin.shadow.w * 0.82, skin.shadow.h * 0.86)
-      .setAlpha(0.72);
+    this.shadow.setDisplaySize(skin.shadow.w * 0.82, skin.shadow.h * 0.86);
 
-    this.root = scene.add.container(x, y).setDepth(10);
     this.squash = scene.add.container(0, 0);
     this.rig = scene.add.container(0, 0).setScale(RIG_SCALE);
     this.bodyC = scene.add.container(0, this.bodyBaseY);
@@ -164,100 +140,31 @@ export class Goat {
     this.legs.push({ thighC, shinC, hip });
   }
 
-  setAimPower(power: number): void {
-    this.aimPower = Math.min(1, Math.max(0, power));
-  }
-
-  /** Local drag vector; the goat faces the launch (opposite the pull). */
-  setAimPull(pullX: number, pullY: number): void {
-    this.aimPullX = pullX;
-    this.aimPullY = pullY;
-    if (pullX > 6) this.facing = -1;
-    else if (pullX < -6) this.facing = 1;
-  }
-
-  face(direction: -1 | 1): void {
-    this.facing = direction;
-  }
-
-  launchPulse(vx = this.vx, vy = this.vy): void {
+  override launchPulse(): void {
+    super.launchPulse();
     this.sx = 0.88;
     this.sy = 1.18;
-    this.grounded = false;
-    this.state = 'jump';
-    this.stateTime = 0;
     this.jumpKind =
-      Math.abs(vy) > Math.abs(vx) * 0.95
+      Math.abs(this.vy) > Math.abs(this.vx) * 0.95
         ? 'steep'
-        : Math.abs(vx) > Math.abs(vy) * 1.45
+        : Math.abs(this.vx) > Math.abs(this.vy) * 1.45
           ? 'flat'
           : 'diagonal';
     this.rollVariant();
   }
 
-  landPulse(perfect: boolean): void {
+  override landPulse(perfect: boolean): void {
+    super.landPulse(perfect);
     this.sx = perfect ? 1.22 : 1.16;
     this.sy = perfect ? 0.78 : 0.84;
-    this.grounded = true;
-    this.aimPower = 0;
-    this.state = 'land';
-    this.stateTime = 0;
-    this.aimPullX = 0;
-    this.aimPullY = 0;
   }
 
-  perfectFlash(): void {
-    const flash = this.scene.add
-      .image(this.x, this.y - 26, 'glow')
-      .setTint(0xffe9a8)
-      .setDepth(11)
-      .setScale(0.3)
-      .setAlpha(0.9);
-
-    this.scene.tweens.add({
-      targets: flash,
-      scale: 1.8,
-      alpha: 0,
-      duration: 420,
-      ease: 'Cubic.easeOut',
-      onComplete: () => flash.destroy(),
-    });
+  protected override onEnterState(next: GoatState): void {
+    // A fresh crouch rerolls the cosmetic variant.
+    if (next === 'crouch') this.rollVariant();
   }
 
-  update(dt: number, aiming: boolean): void {
-    this.root.setPosition(this.x, this.y);
-
-    this.shadow.setVisible(this.grounded);
-    if (this.grounded) this.shadow.setPosition(this.x, this.y + 1);
-
-    if (!this.grounded) {
-      if (this.vx > 40) this.facing = 1;
-      else if (this.vx < -40) this.facing = -1;
-    }
-
-    const stillLanding = (this.state as GoatState) === 'land' && this.stateTime < 0.2;
-    const nextState: GoatState = stillLanding
-      ? 'land'
-      : !this.grounded
-        ? this.vy > 35
-          ? 'fall'
-          : 'jump'
-        : aiming
-          ? 'crouch'
-          : 'idle';
-
-    if (nextState !== this.state) {
-      this.state = nextState;
-      this.stateTime = 0;
-      if (nextState === 'crouch' && aiming) this.rollVariant();
-    }
-    this.stateTime += dt;
-
-    if ((this.state as GoatState) === 'land' && this.stateTime > 0.2) {
-      this.state = this.grounded ? (aiming ? 'crouch' : 'idle') : 'fall';
-      this.stateTime = 0;
-    }
-
+  protected paint(dt: number, _aiming: boolean): void {
     const style = VARIANT_STYLES[this.variant] ?? VARIANT_STYLES[0];
     const t = this.stateTime;
 
@@ -270,7 +177,6 @@ export class Goat {
     }
 
     if (this.state === 'idle') {
-      this.bobT += dt;
       bodyY += Math.sin(this.bobT * 3.2 + style.phase) * 1.1 * style.bounce;
     } else if (this.state === 'crouch') {
       bodyY -= 2.4 + this.aimPower * 1.8 + Math.sin(t * 8 + style.phase) * 0.35;
@@ -354,14 +260,7 @@ export class Goat {
     this.headC.y = this.skin.head.socketY + headY;
     this.headC.rotation = headRot;
 
-    // Squash/stretch, mirrored around the feet.
-    if (aiming) {
-      this.sx = 1 + this.aimPower * 0.17;
-      this.sy = 1 - this.aimPower * 0.24;
-    } else if ((this.state as GoatState) !== 'land') {
-      this.sx = lerp(this.sx, 1, dt * 11);
-      this.sy = lerp(this.sy, 1, dt * 11);
-    }
+    // Squash/stretch is anchored at the feet (easing lives in GoatBase).
     this.squash.setScale(this.facing * this.sx, this.sy);
   }
 
@@ -403,10 +302,5 @@ export class Goat {
       ease: 'Cubic.easeOut',
       onComplete: () => spark.destroy(),
     });
-  }
-
-  destroy(): void {
-    this.root.destroy();
-    this.shadow.destroy();
   }
 }
