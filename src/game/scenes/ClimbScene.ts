@@ -78,6 +78,9 @@ export default class ClimbScene extends Phaser.Scene {
   private launchLedgeId: number | null = null;
   private launchDown = false;
   private perfectAwarded = false;
+  /** Whether the current landing took damage; blocks late-tap perfects so
+      both perfect paths agree that a perfect means a clean landing. */
+  private landedDamaged = false;
 
   /** Wind for the upcoming jump; re-rolled at aim start and held after. */
   private windHold = 0;
@@ -137,6 +140,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.launchLedgeId = null;
     this.launchDown = false;
     this.perfectAwarded = false;
+    this.landedDamaged = false;
     this.fallApexY = 0;
     this.trailPoints = [];
     this.trailTimer = 0;
@@ -541,6 +545,7 @@ export default class ClimbScene extends Phaser.Scene {
     if (this.goat.grounded) {
       if (
         !this.perfectAwarded &&
+        !this.landedDamaged &&
         now - this.landedAt <= PERFECT_WINDOW_MS &&
         this.health > 0
       ) {
@@ -804,6 +809,7 @@ export default class ClimbScene extends Phaser.Scene {
 
     this.landedAt = now;
     this.perfectAwarded = perfect;
+    this.landedDamaged = damage > 0;
     this.goat.landPulse(perfect);
     if (perfect || ledge.type !== 'ice') {
       this.slideVx = 0;
