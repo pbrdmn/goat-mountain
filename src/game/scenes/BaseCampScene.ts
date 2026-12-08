@@ -5,10 +5,11 @@ import { BIOMES } from '../data/biomes';
 import { Backdrop } from '../objects/Backdrop';
 import type { GoatBase } from '../objects/GoatBase';
 import { createGoat } from '../objects/goatFactory';
-import { SaveData } from '../systems/SaveData';
+import { SaveData, toggleSound } from '../systems/SaveData';
 import { makeButton } from '../ui/Button';
 import { sfx } from '../util/audio';
-import { FONT, hex, SERIF } from '../util/style';
+import { hex, makeText } from '../util/style';
+import { fadeOutAndRun } from '../util/transition';
 
 export default class BaseCampScene extends Phaser.Scene {
   private save = SaveData.load();
@@ -33,19 +34,16 @@ export default class BaseCampScene extends Phaser.Scene {
     this.drawFooter();
 
     if (assetStatus.failed.length) {
-      this.add
-        .text(360, 1210, 'Some artwork is missing — painted placeholders are in use.', {
-          fontFamily: FONT,
-          fontSize: '11px',
-          color: hex(0xffb4b4),
-          align: 'center',
-          letterSpacing: 1,
-          stroke: '#0a131c',
-          strokeThickness: 3,
-        })
-        .setOrigin(0.5)
+      makeText(this, 360, 1210, 'Some artwork is missing — painted placeholders are in use.', {
+        size: 11,
+        color: hex(0xffb4b4),
+        align: 'center',
+        letterSpacing: 1,
+        stroke: '#0a131c',
+        strokeThickness: 3,
+        origin: 0.5,
+      })
         .setDepth(200)
-        .setResolution(2)
         .setAlpha(0.8);
     }
 
@@ -82,44 +80,36 @@ export default class BaseCampScene extends Phaser.Scene {
   private drawTitle(): void {
     const box = this.add.container(360, 236).setDepth(100).setAlpha(0);
 
-    const sub = this.add
-      .text(0, -132, 'AN ENDLESS CLIMB', {
-        fontFamily: FONT,
-        fontSize: '14px',
-        color: hex(0xbfd2dd),
-        letterSpacing: 7,
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0.9);
+    const sub = makeText(this, 0, -132, 'AN ENDLESS CLIMB', {
+      size: 14,
+      color: hex(0xbfd2dd),
+      letterSpacing: 7,
+      origin: 0.5,
+    }).setAlpha(0.9);
 
-    const go = this.add
-      .text(0, -58, 'GOAT', {
-        fontFamily: SERIF,
-        fontSize: '112px',
-        fontStyle: 'bold',
-        color: hex(0xf5efe2),
-        letterSpacing: 10,
-        stroke: '#0a131c',
-        strokeThickness: 12,
-        shadow: { offsetX: 0, offsetY: 7, color: '#0a1a12', blur: 10, fill: true },
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
+    const go = makeText(this, 0, -58, 'GOAT', {
+      size: 112,
+      serif: true,
+      bold: true,
+      color: hex(0xf5efe2),
+      letterSpacing: 10,
+      stroke: '#0a131c',
+      strokeThickness: 12,
+      shadow: { offsetX: 0, offsetY: 7, color: '#0a1a12', blur: 10, fill: true },
+      origin: 0.5,
+    });
 
-    const mountain = this.add
-      .text(0, 48, 'MOUNTAIN', {
-        fontFamily: SERIF,
-        fontSize: '56px',
-        fontStyle: 'bold',
-        color: hex(0xf5efe2),
-        letterSpacing: 18,
-        stroke: '#0a131c',
-        strokeThickness: 8,
-        shadow: { offsetX: 0, offsetY: 5, color: '#0a1a12', blur: 8, fill: true },
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
+    const mountain = makeText(this, 0, 48, 'MOUNTAIN', {
+      size: 56,
+      serif: true,
+      bold: true,
+      color: hex(0xf5efe2),
+      letterSpacing: 18,
+      stroke: '#0a131c',
+      strokeThickness: 8,
+      shadow: { offsetX: 0, offsetY: 5, color: '#0a1a12', blur: 8, fill: true },
+      origin: 0.5,
+    });
 
     const ornament = this.add
       .image(0, 96, 'ui-ornament')
@@ -138,31 +128,23 @@ export default class BaseCampScene extends Phaser.Scene {
 
   private drawStats(): void {
     const best = Math.round(this.save.bestAltitude);
-    const bestText = this.add
-      .text(360, 500, `BEST CLIMB · ${best} m`, {
-        fontFamily: FONT,
-        fontSize: '15px',
-        color: hex(0xe8f1f5),
-        letterSpacing: 4,
-        stroke: '#0a131c',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0);
+    const bestText = makeText(this, 360, 500, `BEST CLIMB · ${best} m`, {
+      size: 15,
+      color: hex(0xe8f1f5),
+      letterSpacing: 4,
+      stroke: '#0a131c',
+      strokeThickness: 4,
+      origin: 0.5,
+    }).setAlpha(0);
 
-    const perfectText = this.add
-      .text(360, 528, `PERFECT LANDINGS · ${this.save.totalPerfects}`, {
-        fontFamily: FONT,
-        fontSize: '12px',
-        color: hex(0xbfd2dd),
-        letterSpacing: 2,
-        stroke: '#0a131c',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0);
+    const perfectText = makeText(this, 360, 528, `PERFECT LANDINGS · ${this.save.totalPerfects}`, {
+      size: 12,
+      color: hex(0xbfd2dd),
+      letterSpacing: 2,
+      stroke: '#0a131c',
+      strokeThickness: 4,
+      origin: 0.5,
+    }).setAlpha(0);
 
     this.tweens.add({ targets: [bestText, perfectText], alpha: 1, duration: 600, delay: 500 });
   }
@@ -209,65 +191,47 @@ export default class BaseCampScene extends Phaser.Scene {
   }
 
   private drawFooter(): void {
-    this.add
-      .text(360, 1158, 'HOLD & DRAG to aim  ·  RELEASE to launch', {
-        fontFamily: FONT,
-        fontSize: '13px',
-        color: hex(0xd8e6ee),
-        letterSpacing: 1,
-        stroke: '#0a131c',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0.82);
+    makeText(this, 360, 1158, 'HOLD & DRAG to aim  ·  RELEASE to launch', {
+      size: 13,
+      color: hex(0xd8e6ee),
+      letterSpacing: 1,
+      stroke: '#0a131c',
+      strokeThickness: 4,
+      origin: 0.5,
+    }).setAlpha(0.82);
 
-    this.add
-      .text(360, 1184, 'TAP as you land for a PERFECT landing', {
-        fontFamily: FONT,
-        fontSize: '12px',
-        color: hex(0xa9c0cf),
-        letterSpacing: 1,
-        stroke: '#0a131c',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0.72);
+    makeText(this, 360, 1184, 'TAP as you land for a PERFECT landing', {
+      size: 12,
+      color: hex(0xa9c0cf),
+      letterSpacing: 1,
+      stroke: '#0a131c',
+      strokeThickness: 4,
+      origin: 0.5,
+    }).setAlpha(0.72);
 
-    const sound = this.add
-      .text(GAME_WIDTH - 26, GAME_HEIGHT - 18, this.save.sound ? 'SOUND ON' : 'SOUND OFF', {
-        fontFamily: FONT,
-        fontSize: '12px',
-        color: hex(0x8fa6b5),
-        letterSpacing: 1,
-      })
-      .setOrigin(1, 1)
-      .setResolution(2)
+    const sound = makeText(this, GAME_WIDTH - 26, GAME_HEIGHT - 18, this.save.sound ? 'SOUND ON' : 'SOUND OFF', {
+      size: 12,
+      color: hex(0x8fa6b5),
+      letterSpacing: 1,
+      origin: [1, 1],
+    })
       .setAlpha(0.75)
       .setInteractive({ useHandCursor: true });
 
     sound.on('pointerup', () => {
-      this.save.sound = !this.save.sound;
-      SaveData.write(this.save);
-      sfx.unlock();
-      sfx.setEnabled(this.save.sound);
-      if (this.save.sound) sfx.click();
-      sound.setText(this.save.sound ? 'SOUND ON' : 'SOUND OFF');
-      sound.setAlpha(this.save.sound ? 0.75 : 0.5);
+      const on = toggleSound(this.save);
+      sound.setText(on ? 'SOUND ON' : 'SOUND OFF');
+      sound.setAlpha(on ? 0.75 : 0.5);
     });
 
     let resetArmed = false;
     let resetTimer: Phaser.Time.TimerEvent | null = null;
-    const reset = this.add
-      .text(24, GAME_HEIGHT - 18, 'RESET SAVE', {
-        fontFamily: FONT,
-        fontSize: '12px',
-        color: hex(0x8fa6b5),
-        letterSpacing: 1,
-      })
-      .setOrigin(0, 1)
-      .setResolution(2)
+    const reset = makeText(this, 24, GAME_HEIGHT - 18, 'RESET SAVE', {
+      size: 12,
+      color: hex(0x8fa6b5),
+      letterSpacing: 1,
+      origin: [0, 1],
+    })
       .setAlpha(0.55)
       .setInteractive({ useHandCursor: true });
 
@@ -288,23 +252,18 @@ export default class BaseCampScene extends Phaser.Scene {
       this.scene.restart();
     });
 
-    this.add
-      .text(360, GAME_HEIGHT - 16, 'v0.5.0', {
-        fontFamily: FONT,
-        fontSize: '10px',
-        color: hex(0x8fa6b5),
-        letterSpacing: 1,
-      })
-      .setOrigin(0.5, 1)
-      .setResolution(2)
-      .setAlpha(0.35);
+    makeText(this, 360, GAME_HEIGHT - 16, 'v0.5.0', {
+      size: 10,
+      color: hex(0x8fa6b5),
+      letterSpacing: 1,
+      origin: [0.5, 1],
+    }).setAlpha(0.35);
   }
 
   private startClimb(mode: 'new' | 'continue'): void {
     sfx.unlock();
     sfx.setEnabled(this.save.sound);
     sfx.click();
-    this.cameras.main.fadeOut(220, 11, 17, 24);
-    this.time.delayedCall(230, () => this.scene.start('ClimbScene', { mode }));
+    fadeOutAndRun(this, () => this.scene.start('ClimbScene', { mode }));
   }
 }

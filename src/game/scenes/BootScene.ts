@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import { MANIFEST } from '../assets';
 import { assetStatus, resetAssetStatus } from '../assets/status';
-import { FONT, SERIF } from '../util/style';
+import { makeText } from '../util/style';
 
 /**
  * Loads the raster art manifest behind a small loading screen. Missing files
@@ -27,27 +27,21 @@ export default class BootScene extends Phaser.Scene {
     bg.fillGradientStyle(0x162a3a, 0x162a3a, 0x0a1118, 0x0a1118, 1);
     bg.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-    this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT * 0.38, 'AN ENDLESS CLIMB', {
-        fontFamily: FONT,
-        fontSize: '13px',
-        color: '#bfd2dd',
-        letterSpacing: 7,
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0.8);
+    makeText(this, GAME_WIDTH / 2, GAME_HEIGHT * 0.38, 'AN ENDLESS CLIMB', {
+      size: 13,
+      color: '#bfd2dd',
+      letterSpacing: 7,
+      origin: 0.5,
+    }).setAlpha(0.8);
 
-    this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT * 0.43, 'GOAT MOUNTAIN', {
-        fontFamily: SERIF,
-        fontSize: '54px',
-        fontStyle: 'bold',
-        color: '#f5efe2',
-        letterSpacing: 8,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
+    makeText(this, GAME_WIDTH / 2, GAME_HEIGHT * 0.43, 'GOAT MOUNTAIN', {
+      size: 54,
+      serif: true,
+      bold: true,
+      color: '#f5efe2',
+      letterSpacing: 8,
+      origin: 0.5,
+    });
 
     const barX = GAME_WIDTH / 2 - 150;
     const barY = GAME_HEIGHT * 0.56;
@@ -59,27 +53,20 @@ export default class BootScene extends Phaser.Scene {
       .rectangle(barX + 2, barY, 0, 6, 0xffe9a8, 0.95)
       .setOrigin(0, 0.5);
 
-    this.progressText = this.add
-      .text(GAME_WIDTH / 2, barY + 28, 'bringing the mountain to life…', {
-        fontFamily: FONT,
-        fontSize: '12px',
-        color: '#9fb5c4',
-        letterSpacing: 1,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
+    this.progressText = makeText(this, GAME_WIDTH / 2, barY + 28, 'bringing the mountain to life…', {
+      size: 12,
+      color: '#9fb5c4',
+      letterSpacing: 1,
+      origin: 0.5,
+    });
 
-    this.statusText = this.add
-      .text(GAME_WIDTH / 2, barY + 54, '', {
-        fontFamily: FONT,
-        fontSize: '11px',
-        color: '#ffb4b4',
-        align: 'center',
-        wordWrap: { width: 560 },
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0);
+    this.statusText = makeText(this, GAME_WIDTH / 2, barY + 54, '', {
+      size: 11,
+      color: '#ffb4b4',
+      align: 'center',
+      wrap: 560,
+      origin: 0.5,
+    }).setAlpha(0);
 
     this.load.on(Phaser.Loader.Events.PROGRESS, (progress: number) => {
       this.barFill.width = Math.max(0, 296 * progress);

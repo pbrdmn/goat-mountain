@@ -1,3 +1,4 @@
+import { sfx } from '../util/audio';
 import type { Checkpoint } from '../types';
 
 const KEY = 'goat-mountain-save-v1';
@@ -59,3 +60,13 @@ export const SaveData = {
     return Math.floor(Math.random() * 0x7fffffff);
   },
 };
+
+/** Flip the sound preference, persist it and apply it to the synth. */
+export function toggleSound(save: SaveState): boolean {
+  save.sound = !save.sound;
+  SaveData.write(save);
+  sfx.unlock();
+  sfx.setEnabled(save.sound);
+  if (save.sound) sfx.click();
+  return save.sound;
+}

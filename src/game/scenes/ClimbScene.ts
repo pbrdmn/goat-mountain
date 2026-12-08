@@ -24,13 +24,14 @@ import type { GoatBase } from '../objects/GoatBase';
 import { createGoat } from '../objects/goatFactory';
 import { createLedgeView } from '../objects/ledgeView';
 import { LedgeGenerator } from '../systems/LedgeGenerator';
-import { SaveData, type SaveState } from '../systems/SaveData';
+import { SaveData, toggleSound, type SaveState } from '../systems/SaveData';
 import type { LedgeDef } from '../types';
 import { makeButton } from '../ui/Button';
 import { Hud } from '../ui/Hud';
 import { sfx } from '../util/audio';
 import { clamp } from '../util/math';
-import { FONT, hex, SERIF } from '../util/style';
+import { hex, makeText } from '../util/style';
+import { fadeOutAndRun } from '../util/transition';
 
 interface ClimbData {
   mode?: 'new' | 'continue';
@@ -216,14 +217,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.setBiome(startBiome);
     this.hud.setHealth(this.health);
     this.rerollWind();
-    this.hud.onToggleSound = () => {
-      this.save.sound = !this.save.sound;
-      SaveData.write(this.save);
-      sfx.unlock();
-      sfx.setEnabled(this.save.sound);
-      if (this.save.sound) sfx.click();
-      return this.save.sound;
-    };
+    this.hud.onToggleSound = () => toggleSound(this.save);
 
     this.biomeId = biomeAtAltitude(-start.topY / PPM).id;
 
@@ -377,7 +371,7 @@ export default class ClimbScene extends Phaser.Scene {
     this.hud.setAltitude(alt, this.bestAltitude);
     this.hud.setHealth(this.health);
     this.hud.setFlow(this.flow);
-    this.hud.setWind(this.currentWindX());
+    this.hud.setWind(this.windHold);
     this.updateCampText(alt);
 
     if (!this.frozen && !this.overlayOpen && !this.gameOver) {
@@ -489,13 +483,9 @@ export default class ClimbScene extends Phaser.Scene {
     }
   }
 
-  /** Wind stays put between jumps so the aim preview and the flight
-      always agree on a single value. */
-  private currentWindX(): number {
-    return this.windHold;
-  }
-
-  /** Pick a fresh wind from the current biome's range for the next jump. */
+  /** Pick a fresh wind from the current biome's range for the next jump.
+      The value stays put between jumps so the aim preview and the flight
+      always agree on a single number. */
   private rerollWind(): void {
     const biome = biomeAtAltitude(this.altitude());
     if (!biome.wind) {
@@ -732,7 +722,7 @@ export default class ClimbScene extends Phaser.Scene {
     }
 
     const prevY = this.goat.y;
-    const windX = this.currentWindX();
+    const windX = this.windHold;
     this.goat.vx += windX * dt;
     this.goat.vy += GRAVITY * dt;
     this.goat.x += this.goat.vx * dt;
@@ -989,33 +979,29 @@ export default class ClimbScene extends Phaser.Scene {
       .nineslice(360, 500, 'ui-panel', undefined, 520, 440, 24, 24, 24, 24);
     overlay.add(panel);
 
-    const title = this.add
-      .text(360, 350, 'YOU TUMBLED', {
-        fontFamily: SERIF,
-        fontSize: '40px',
-        fontStyle: 'bold',
-        color: hex(0xf5efe2),
-        letterSpacing: 3,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
+    const title = makeText(this, 360, 350, 'YOU TUMBLED', {
+      size: 40,
+      serif: true,
+      bold: true,
+      color: hex(0xf5efe2),
+      letterSpacing: 3,
+      origin: 0.5,
+    });
 
     const hairline = this.add.rectangle(360, 382, 240, 1.5, 0xff5d5d, 0.5);
 
-    const stats = this.add
-      .text(
-        360,
-        420,
-        `ALTITUDE ${alt} m · BEST ${Math.floor(this.bestAltitude)} m · PERFECT ${this.perfectsThisRun}`,
-        {
-          fontFamily: FONT,
-          fontSize: '13px',
-          color: hex(0x9fb5c4),
-          letterSpacing: 1.5,
-        }
-      )
-      .setOrigin(0.5)
-      .setResolution(2);
+    const stats = makeText(
+      this,
+      360,
+      420,
+      `ALTITUDE ${alt} m · BEST ${Math.floor(this.bestAltitude)} m · PERFECT ${this.perfectsThisRun}`,
+      {
+        size: 13,
+        color: hex(0x9fb5c4),
+        letterSpacing: 1.5,
+        origin: 0.5,
+      }
+    );
 
     const buttons: Phaser.GameObjects.Container[] = [];
     if (cp) {
@@ -1040,14 +1026,11 @@ export default class ClimbScene extends Phaser.Scene {
       );
     }
     const sub = cp
-      ? this.add
-          .text(360, 562, `Camp · ${Math.round(cp.altitude)} m`, {
-            fontFamily: FONT,
-            fontSize: '12px',
-            color: hex(0x9fb5c4),
-          })
-          .setOrigin(0.5)
-          .setResolution(2)
+      ? makeText(this, 360, 562, `Camp · ${Math.round(cp.altitude)} m`, {
+          size: 12,
+          color: hex(0x9fb5c4),
+          origin: 0.5,
+        })
       : undefined;
 
     buttons.push(
@@ -1065,14 +1048,12 @@ export default class ClimbScene extends Phaser.Scene {
 
   private restart(data: ClimbData): void {
     sfx.click();
-    this.cameras.main.fadeOut(220, 11, 17, 24);
-    this.time.delayedCall(230, () => this.scene.restart(data));
+    fadeOutAndRun(this, () => this.scene.restart(data));
   }
 
   private leaveToBase(): void {
     sfx.click();
-    this.cameras.main.fadeOut(220, 11, 17, 24);
-    this.time.delayedCall(230, () => this.scene.start('BaseCampScene'));
+    fadeOutAndRun(this, () => this.scene.start('BaseCampScene'));
   }
 
   // ---------------------------------------------------------------------------
@@ -1107,11 +1088,10 @@ export default class ClimbScene extends Phaser.Scene {
 
       // Short trajectory preview — deliberately not the whole arc. Wind is
       // held for the jump, so the dots show the true drift.
-      const previewWind = this.currentWindX();
       const steps = 26;
       for (let i = 0; i < steps; i += 1) {
         const t = i * 0.028;
-        const x = this.goat.x + vx * t + 0.5 * previewWind * t * t;
+        const x = this.goat.x + vx * t + 0.5 * this.windHold * t * t;
         const y = this.goat.y + vy * t + 0.5 * GRAVITY * t * t;
         const a = 0.68 * (1 - i / (steps + 1));
         g.fillStyle(0xfff3d0, a);

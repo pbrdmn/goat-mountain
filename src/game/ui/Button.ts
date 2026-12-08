@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { FONT, hex } from '../util/style';
+import { hex, makeText } from '../util/style';
 
 export interface ButtonOptions {
   width?: number;
@@ -40,31 +40,24 @@ export function makeButton(
   if (opts.fill !== undefined) bg.setTint(opts.fill);
   container.add(bg);
 
-  const main = scene.add
-    .text(0, opts.sub ? -11 : 0, label, {
-      fontFamily: FONT,
-      fontSize: `${fontSize}px`,
-      fontStyle: 'bold',
-      color: hex(textColor),
-      align: 'center',
-      letterSpacing: 2,
-    })
-    .setOrigin(0.5)
-    .setResolution(2);
+  const main = makeText(scene, 0, opts.sub ? -11 : 0, label, {
+    size: fontSize,
+    bold: true,
+    color: hex(textColor),
+    align: 'center',
+    letterSpacing: 2,
+    origin: 0.5,
+  });
   container.add(main);
 
   if (opts.sub) {
-    const sub = scene.add
-      .text(0, 20, opts.sub, {
-        fontFamily: FONT,
-        fontSize: '14px',
-        color: hex(textColor),
-        align: 'center',
-        letterSpacing: 1,
-      })
-      .setOrigin(0.5)
-      .setAlpha(0.7)
-      .setResolution(2);
+    const sub = makeText(scene, 0, 20, opts.sub, {
+      size: 14,
+      color: hex(textColor),
+      align: 'center',
+      letterSpacing: 1,
+      origin: 0.5,
+    }).setAlpha(0.7);
     container.add(sub);
   }
 

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, MAX_HEALTH } from '../constants';
 import type { Biome } from '../types';
-import { FONT, hex, lerpColor, SERIF } from '../util/style';
+import { hex, lerpColor, makeText as makeSceneText } from '../util/style';
 
 interface TextOpts {
   serif?: boolean;
@@ -45,7 +45,7 @@ export class Hud {
   private lastBest = -1;
   private lastHealth = -1;
   private lastFlow = -1;
-  private lastWindLabel = '';
+  private windShown = false;
 
   constructor(scene: Phaser.Scene, soundOn: boolean) {
     this.scene = scene;
@@ -142,48 +142,39 @@ export class Hud {
       .setAlpha(0.9);
     this.hintLeaves = [leafL, leafR];
     this.hintBox.add([leafL, leafR]);
-    this.hintText = scene.add
-      .text(0, 0, '', {
-        fontFamily: FONT,
-        fontSize: '15px',
-        color: hex(0xe9f1f5),
-        align: 'center',
-        letterSpacing: 0.5,
-        wordWrap: { width: 560 },
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
+    this.hintText = makeSceneText(this.scene, 0, 0, '', {
+      size: 15,
+      color: hex(0xe9f1f5),
+      align: 'center',
+      letterSpacing: 0.5,
+      wrap: 560,
+      origin: 0.5,
+    });
     this.hintBox.add(this.hintText);
     this.hintBox.setAlpha(0);
 
     // Biome banner.
     this.bannerBox = scene.add.container(360, 320).setScrollFactor(0).setDepth(1100).setAlpha(0);
-    this.bannerText = scene.add
-      .text(0, 0, '', {
-        fontFamily: SERIF,
-        fontSize: '46px',
-        fontStyle: 'bold',
-        color: hex(0xf5efe2),
-        align: 'center',
-        letterSpacing: 6,
-        stroke: '#0a131c',
-        strokeThickness: 8,
-      })
-      .setOrigin(0.5)
-      .setResolution(2);
-    this.bannerSub = scene.add
-      .text(0, 44, '', {
-        fontFamily: FONT,
-        fontSize: '15px',
-        color: hex(0xd8e6ee),
-        align: 'center',
-        letterSpacing: 3,
-        stroke: '#0a131c',
-        strokeThickness: 5,
-      })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setAlpha(0.85);
+    this.bannerText = makeSceneText(this.scene, 0, 0, '', {
+      size: 46,
+      serif: true,
+      bold: true,
+      color: hex(0xf5efe2),
+      align: 'center',
+      letterSpacing: 6,
+      stroke: '#0a131c',
+      strokeThickness: 8,
+      origin: 0.5,
+    });
+    this.bannerSub = makeSceneText(this.scene, 0, 44, '', {
+      size: 15,
+      color: hex(0xd8e6ee),
+      align: 'center',
+      letterSpacing: 3,
+      stroke: '#0a131c',
+      strokeThickness: 5,
+      origin: 0.5,
+    }).setAlpha(0.85);
     this.bannerBox.add([this.bannerText, this.bannerSub]);
 
     this.damageFlash = scene.add
@@ -192,17 +183,20 @@ export class Hud {
       .setScrollFactor(0)
       .setDepth(1500);
 
-    this.soundText = scene.add
-      .text(GAME_WIDTH - 26, GAME_HEIGHT - 16, '', {
-        fontFamily: FONT,
-        fontSize: '13px',
+    this.soundText = makeSceneText(
+      this.scene,
+      GAME_WIDTH - 26,
+      GAME_HEIGHT - 16,
+      '',
+      {
+        size: 13,
         color: hex(0x8fa6b5),
         letterSpacing: 1,
-      })
-      .setOrigin(1, 1)
+        origin: [1, 1],
+      }
+    )
       .setScrollFactor(0)
       .setDepth(1001)
-      .setResolution(2)
       .setInteractive({ useHandCursor: true });
 
     this.soundText.on('pointerup', () => {
@@ -263,8 +257,8 @@ export class Hud {
   setWind(windX: number): void {
     const abs = Math.abs(windX);
     if (abs < 4) {
-      if (this.lastWindLabel) {
-        this.lastWindLabel = '';
+      if (this.windShown) {
+        this.windShown = false;
         this.windShaft.setAlpha(0);
         this.windHead.setAlpha(0);
       }
@@ -275,7 +269,7 @@ export class Hud {
     const right = windX > 0;
     const length = 14 + Math.min(1, abs / 80) * 34;
     const endX = 664;
-    this.lastWindLabel = 'wind';
+    this.windShown = true;
     this.windShaft
       .setOrigin(right ? 0 : 1, 0.5)
       .setPosition(right ? endX - 52 : endX, 88)
@@ -301,19 +295,16 @@ export class Hud {
   showPerfect(worldX: number, worldY: number, streak: number): void {
     const label = streak > 1 ? `PERFECT ×${streak}` : 'PERFECT';
     const x = Phaser.Math.Clamp(worldX, 112, GAME_WIDTH - 112);
-    const text = this.scene.add
-      .text(x, worldY - 84, label, {
-        fontFamily: SERIF,
-        fontSize: '27px',
-        fontStyle: 'bold',
-        color: hex(0xffe9a8),
-        letterSpacing: 2,
-        stroke: '#241d0a',
-        strokeThickness: 6,
-      })
-      .setOrigin(0.5)
-      .setDepth(1200)
-      .setResolution(2);
+    const text = makeSceneText(this.scene, x, worldY - 84, label, {
+      size: 27,
+      serif: true,
+      bold: true,
+      color: hex(0xffe9a8),
+      letterSpacing: 2,
+      stroke: '#241d0a',
+      strokeThickness: 6,
+      origin: 0.5,
+    }).setDepth(1200);
 
     this.scene.tweens.add({
       targets: text,
@@ -408,35 +399,27 @@ export class Hud {
     const bg = scene.add.nineslice(0, 0, 'ui-panel', undefined, w, 120, 20, 20, 20, 20);
     box.add(bg);
 
-    const kick = scene.add
-      .text(0, -34, kicker.toUpperCase(), {
-        fontFamily: FONT,
-        fontSize: '10px',
-        color: '#bfd2dd',
-        letterSpacing: 4,
-      })
-      .setOrigin(0.5, 0.5)
-      .setResolution(2);
-    const titleText = scene.add
-      .text(0, -4, title.toUpperCase(), {
-        fontFamily: SERIF,
-        fontSize: '24px',
-        fontStyle: 'bold',
-        color: '#f5efe2',
-        letterSpacing: 2,
-      })
-      .setOrigin(0.5, 0.5)
-      .setResolution(2);
-    const lineText = scene.add
-      .text(0, 28, line, {
-        fontFamily: FONT,
-        fontSize: '12px',
-        color: '#9fb5c4',
-        align: 'center',
-        wordWrap: { width: w - 60 },
-      })
-      .setOrigin(0.5, 0.5)
-      .setResolution(2);
+    const kick = makeSceneText(scene, 0, -34, kicker.toUpperCase(), {
+      size: 10,
+      color: '#bfd2dd',
+      letterSpacing: 4,
+      origin: [0.5, 0.5],
+    });
+    const titleText = makeSceneText(scene, 0, -4, title.toUpperCase(), {
+      size: 24,
+      serif: true,
+      bold: true,
+      color: '#f5efe2',
+      letterSpacing: 2,
+      origin: [0.5, 0.5],
+    });
+    const lineText = makeSceneText(scene, 0, 28, line, {
+      size: 12,
+      color: '#9fb5c4',
+      align: 'center',
+      wrap: w - 60,
+      origin: [0.5, 0.5],
+    });
 
     box.add([kick, titleText, lineText]);
     this.toastBox = box;
@@ -487,26 +470,22 @@ export class Hud {
     color: number,
     opts: TextOpts = {}
   ): Phaser.GameObjects.Text {
-    const text = this.scene.add
-      .text(x, y, content, {
-        fontFamily: opts.serif ? SERIF : FONT,
-        fontSize: `${size}px`,
-        fontStyle: opts.bold ? 'bold' : 'normal',
-        color: hex(color),
-        align: 'left',
-        letterSpacing: opts.letterSpacing ?? 0,
-        wordWrap: opts.wrap ? { width: opts.wrap } : undefined,
-        stroke: opts.stroke !== undefined ? hex(opts.stroke) : undefined,
-        strokeThickness: opts.strokeThickness ?? 0,
-      })
+    const origin =
+      opts.originX !== undefined || opts.originY !== undefined
+        ? ([opts.originX ?? 0, opts.originY ?? 0] as [number, number])
+        : undefined;
+    return makeSceneText(this.scene, x, y, content, {
+      size,
+      color: hex(color),
+      serif: opts.serif,
+      bold: opts.bold,
+      letterSpacing: opts.letterSpacing,
+      wrap: opts.wrap,
+      stroke: opts.stroke !== undefined ? hex(opts.stroke) : undefined,
+      strokeThickness: opts.strokeThickness,
+      origin,
+    })
       .setScrollFactor(0)
-      .setDepth(opts.depth ?? 1001)
-      .setResolution(2);
-
-    if (opts.originX !== undefined || opts.originY !== undefined) {
-      text.setOrigin(opts.originX ?? 0, opts.originY ?? 0);
-    }
-
-    return text;
+      .setDepth(opts.depth ?? 1001);
   }
 }
