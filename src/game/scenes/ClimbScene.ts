@@ -119,6 +119,7 @@ export default class ClimbScene extends Phaser.Scene {
   private fromCamp = false;
 
   private gen!: LedgeGenerator;
+  private ground!: LedgeDef;
   private ledgeViews!: LedgeViews;
 
   private backdrop!: Backdrop;
@@ -206,6 +207,7 @@ export default class ClimbScene extends Phaser.Scene {
 
   create(): void {
     const start = this.resolveStartLedge();
+    this.ground = this.gen.groundLedge;
     this.gen.ensureAhead(start.topY);
 
     const startBiome = biomeAtAltitude(-start.topY / PPM);
@@ -298,6 +300,8 @@ export default class ClimbScene extends Phaser.Scene {
       this.goat.vy = 0;
       this.flight.currentLedge = ledge;
       this.flight.fallApexY = ledge.topY;
+      this.flight.launchLedgeId = null;
+      this.flight.launchDown = false;
       this.camY = ledge.topY - GAME_HEIGHT * CAMERA_ANCHOR;
       this.cameras.main.scrollY = this.camY;
     };
@@ -348,6 +352,8 @@ export default class ClimbScene extends Phaser.Scene {
         this.goat.vy = 120;
         this.flight.currentLedge = null;
         this.flight.fallApexY = this.goat.y;
+        this.flight.launchLedgeId = null;
+        this.flight.launchDown = false;
       },
       hurt: (amount: number) => {
         this.progress.health = Math.max(0, this.progress.health - amount);
@@ -598,8 +604,16 @@ export default class ClimbScene extends Phaser.Scene {
     if (this.goat.vy > 0) {
       for (const l of this.gen.ledges) {
         if (l.broken) continue;
-        // A downward launch passes through the ledge it left.
-        if (this.flight.launchDown && l.id === this.flight.launchLedgeId) continue;
+        // A downward launch passes through the ledge it left — except the
+        // ground: it is the world floor, and slipping under it would mean
+        // falling forever.
+        if (
+          this.flight.launchDown &&
+          l.id === this.flight.launchLedgeId &&
+          l.type !== 'ground'
+        ) {
+          continue;
+        }
         if (prevY <= l.topY && this.goat.y >= l.topY) {
           const grab = 18;
           if (
@@ -611,6 +625,13 @@ export default class ClimbScene extends Phaser.Scene {
           }
         }
       }
+    }
+
+    // Hard floor: however the goat got here (a fall that started below the
+    // ground plane, or a skipped crossing), never let it sink under the
+    // ground. Landing on it applies the usual fall damage.
+    if (this.goat.y > this.ground.topY) {
+      this.land(this.ground);
     }
   }
 
