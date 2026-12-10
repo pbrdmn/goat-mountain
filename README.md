@@ -29,7 +29,7 @@ snow, and the thin air of The Crown.
   reachability check, so every ledge is provably launchable and a checkpoint can
   regenerate the exact route above you without storing it.
 
-## What's in the game (v0.6.0)
+## What's in the game (v0.6.1)
 
 - One hero goat, Bramble, drawn as clipped reference-sheet poses (idle, crouch,
   deep crouch, jump, fall, land) with squash-and-stretch and facing flips. A
