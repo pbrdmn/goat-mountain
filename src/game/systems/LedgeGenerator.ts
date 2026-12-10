@@ -57,6 +57,11 @@ export class LedgeGenerator {
     return this.ledges[0];
   }
 
+  /** The world floor every climb starts from; nothing may sink below it. */
+  get groundLedge(): LedgeDef {
+    return this.ledges[0];
+  }
+
   ensureAhead(goatY: number, lookAheadPx = 3000): void {
     let guard = 0;
     while (this.highest.topY > goatY - lookAheadPx && guard < 120) {
